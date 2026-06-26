@@ -76,7 +76,7 @@ export function ReceiptsSummary() {
       <Card className="shadow-sm border-border bg-card">
         <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
           <CardTitle className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Top Vendor</CardTitle>
-          <TrendingUp className="h-4 w-4" style={{ color: '#22C55E' }} />
+          <TrendingUp className="h-4 w-4" style={{ color: '#4B0082' }} />
         </CardHeader>
         <CardContent>
           <div className="text-xl font-semibold text-foreground truncate" data-testid="text-top-vendor">
