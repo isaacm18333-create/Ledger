@@ -1,3 +1,4 @@
 - [Clerk + Tailwind v4 theming](clerk-tailwind-v4.md) — layer order + `optimize:false` + `cssLayerName` needed or Clerk widgets render unstyled.
 - [Ledger usage counter](ledger-usage-counter.md) — scan_usage meter is display-only by design; no enforcement/billing wired (would be scope creep).
 - [react-three-fiber WebGL fallback](r3f-webgl-fallback.md) — always guard a three.js <Canvas> with a WebGL check + error boundary; headless test browser has no WebGL and crashes without it.
+- [stripe-replit-sync gotchas](stripe-replit-sync.md) — syncBackfill needs {object:'all'}; must be esbuild-external for migrations; connector settings use .secret not .secret_key

@@ -21,7 +21,7 @@ async function initStripe(): Promise<void> {
       );
     }
     stripeSync
-      .syncBackfill()
+      .syncBackfill({ object: "all" })
       .then(() => logger.info("Stripe data synced"))
       .catch((err) => logger.error({ err }, "Stripe backfill failed"));
     logger.info("Stripe initialized");

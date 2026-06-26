@@ -47,6 +47,17 @@ A freelancer tax tool: upload a photo or PDF of a receipt/invoice, AI extracts t
 - View all receipts in a sortable table; inline-edit any field
 - Summary dashboard: total spend, count, by-category breakdown, top vendors
 - One-click CSV download for tax season
+- Freemium: 10 free scans/month; $10/mo "Ledger Unlimited" Stripe subscription unlocks unlimited scans
+
+## Billing (Stripe)
+
+- Stripe subscriptions via `stripe` + `stripe-replit-sync` (Replit-managed connector — no manual keys)
+- `stripe` schema is auto-created & synced by stripe-replit-sync — read from it only, NEVER write
+- Local `users` table (`lib/db/src/schema/users.ts`): Clerk userId → email + stripeCustomerId
+- Enforcement: POST /receipts/scan checks `isSubscribed` + scan count; free users at the limit get HTTP 402 `{code:"SCAN_LIMIT_REACHED"}`; quota-check failures fail CLOSED with 503
+- Routes: POST /api/stripe/checkout (subscription mode), POST /api/stripe/portal; `subscribed` folded into GET /api/receipts/usage
+- Frontend: UpgradeDialog (→ checkout redirect), UploadArea catches 402 → opens dialog, UsageIndicator shows "Unlimited" + upgrade button, Home.tsx handles ?checkout=success/cancel
+- Seed product: `pnpm --filter @workspace/scripts run seed-products` (idempotent)
 
 ## User preferences
 

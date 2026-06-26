@@ -252,25 +252,37 @@ router.post("/receipts/scan", upload.single("file"), async (req, res): Promise<v
 
   // Enforce the freemium quota before spending an AI call. Subscribers are
   // unlimited; free users are blocked once they hit the monthly limit.
+  // Fail closed: if we cannot determine entitlement, do NOT grant a free scan.
+  let subscribed: boolean;
+  let used: number;
   try {
-    const subscribed = await isSubscribed(userId);
-    if (!subscribed) {
-      const used = await getScanUsage(userId);
-      if (used >= FREE_MONTHLY_SCAN_LIMIT) {
-        try {
-          fs.unlinkSync(filePath);
-        } catch {}
-        res.status(402).json({
-          error: "scan_limit_reached",
-          code: "SCAN_LIMIT_REACHED",
-          used,
-          limit: FREE_MONTHLY_SCAN_LIMIT,
-        });
-        return;
-      }
-    }
+    [subscribed, used] = await Promise.all([
+      isSubscribed(userId),
+      getScanUsage(userId),
+    ]);
   } catch (err) {
     req.log.error({ err }, "Failed to check scan quota");
+    try {
+      fs.unlinkSync(filePath);
+    } catch {}
+    res.status(503).json({
+      error: "quota_check_failed",
+      code: "QUOTA_CHECK_FAILED",
+    });
+    return;
+  }
+
+  if (!subscribed && used >= FREE_MONTHLY_SCAN_LIMIT) {
+    try {
+      fs.unlinkSync(filePath);
+    } catch {}
+    res.status(402).json({
+      error: "scan_limit_reached",
+      code: "SCAN_LIMIT_REACHED",
+      used,
+      limit: FREE_MONTHLY_SCAN_LIMIT,
+    });
+    return;
   }
 
   try {

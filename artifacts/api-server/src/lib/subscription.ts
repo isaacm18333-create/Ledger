@@ -5,6 +5,10 @@ import { getUncachableStripeClient } from "./stripeClient";
 // Subscription statuses that grant unlimited access.
 const ACTIVE_STATUSES = ["active", "trialing", "past_due"];
 
+// The single paid plan. Checkout is pinned to this product so we never
+// accidentally subscribe a user to some other recurring price on the account.
+const PLAN_PRODUCT_NAME = "Ledger Unlimited";
+
 /**
  * Returns true if the Clerk user has an active Stripe subscription.
  * Subscription state is read from the `stripe` schema synced by
@@ -43,10 +47,19 @@ export async function getOrCreateCustomerId(
   if (existing?.stripeCustomerId) return existing.stripeCustomerId;
 
   const stripe = await getUncachableStripeClient();
-  const customer = await stripe.customers.create({
-    email: email ?? undefined,
-    metadata: { userId },
+
+  // Reuse an existing Stripe customer for this user if one was already created
+  // (e.g. a concurrent request or a prior run that failed to persist the id),
+  // so we don't leave orphaned duplicate customers on the account.
+  const found = await stripe.customers.search({
+    query: `metadata['userId']:'${userId}'`,
+    limit: 1,
   });
+  const customer = found.data[0] ??
+    (await stripe.customers.create({
+      email: email ?? undefined,
+      metadata: { userId },
+    }));
 
   await db
     .insert(usersTable)
@@ -60,8 +73,9 @@ export async function getOrCreateCustomerId(
 }
 
 /**
- * Looks up the single active monthly subscription price synced from Stripe.
- * Returns null if no recurring price exists yet (product not seeded).
+ * Looks up the active monthly subscription price for the Ledger plan, synced
+ * from Stripe. Pinned to the plan product by name so we never pick up some
+ * other recurring price on the account. Returns null if not seeded yet.
  */
 export async function getSubscriptionPriceId(): Promise<string | null> {
   const result = await db.execute(
@@ -71,6 +85,7 @@ export async function getSubscriptionPriceId(): Promise<string | null> {
         WHERE pr.active = true
           AND p.active = true
           AND pr.type = 'recurring'
+          AND p.name = ${PLAN_PRODUCT_NAME}
         ORDER BY pr.unit_amount ASC
         LIMIT 1`,
   );

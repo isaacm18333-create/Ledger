@@ -29,6 +29,9 @@ async function buildAll() {
     // - use path traversal to read files (e.g. @google-cloud/secret-manager loads sibling .proto files)
     external: [
       "*.node",
+      // Ships SQL migration files it locates via its own __dirname; bundling
+      // breaks that path resolution so runMigrations() finds no migrations.
+      "stripe-replit-sync",
       "sharp",
       "better-sqlite3",
       "sqlite3",
