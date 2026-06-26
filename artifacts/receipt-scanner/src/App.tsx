@@ -49,7 +49,7 @@ const clerkAppearance = {
   options: {
     logoPlacement: "inside" as const,
     logoLinkUrl: basePath || "/",
-    logoImageUrl: `${window.location.origin}${basePath}/logo.svg`,
+    logoImageUrl: `${window.location.origin}${basePath}/logo.png`,
   },
   variables: {
     colorPrimary: "hsl(222 47% 11%)",
@@ -82,8 +82,8 @@ const clerkAppearance = {
     identityPreviewEditButton: "text-[hsl(222_47%_11%)]",
     formFieldSuccessText: "text-[hsl(222_47%_11%)]",
     otpCodeFieldInput: "border border-[hsl(214_32%_91%)] text-[hsl(222_47%_11%)]",
-    logoBox: "h-10",
-    logoImage: "h-10 w-10",
+    logoBox: "h-8",
+    logoImage: "h-8 w-auto",
   },
 };
 

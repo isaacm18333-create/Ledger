@@ -27,10 +27,8 @@ export default function Landing() {
     <div className="min-h-screen bg-background text-foreground">
       <header className="border-b border-border bg-card">
         <div className="container mx-auto px-4 h-16 flex items-center justify-between max-w-5xl">
-          <div className="flex items-center gap-2">
-            <img src={`${basePath}/logo.svg`} alt="Ledger" className="h-7 w-7" />
-            <span className="text-lg font-semibold tracking-tight">Ledger</span>
-          </div>
+          <img src={`${basePath}/logo.png`} alt="Ledger" className="h-8 w-auto" />
+
           <div className="flex items-center gap-2">
             <Link href="/sign-in">
               <Button variant="ghost" size="sm" data-testid="link-sign-in">

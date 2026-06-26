@@ -25,10 +25,8 @@ export default function Home() {
     <div className="min-h-screen bg-background text-foreground pb-20">
       <header className="border-b border-border bg-card sticky top-0 z-10">
         <div className="container mx-auto px-4 h-16 flex items-center justify-between max-w-5xl">
-          <div className="flex items-center gap-2">
-            <img src={`${basePath}/logo.svg`} alt="Ledger" className="h-7 w-7" />
-            <h1 className="text-xl font-semibold tracking-tight">Ledger</h1>
-          </div>
+          <img src={`${basePath}/logo.png`} alt="Ledger" className="h-8 w-auto" />
+
           <div className="flex items-center gap-3">
             <span className="hidden sm:inline text-xs text-muted-foreground" data-testid="text-user">
               {displayName}
