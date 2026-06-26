@@ -50,6 +50,29 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/Receipt"
+    post:
+      operationId: createReceipt
+      tags: [receipts]
+      summary: Save a reviewed receipt to the ledger
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReceiptCreate"
+      responses:
+        "201":
+          description: Created receipt
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReceiptCreateResult"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /receipts/scan:
     post:
       operationId: scanReceipt
@@ -62,8 +85,8 @@ paths:
             schema:
               $ref: "#/components/schemas/ReceiptFileUpload"
       responses:
-        "201":
-          description: Scanned receipt
+        "200":
+          description: Extracted receipt draft (not yet saved)
           content:
             application/json:
               schema:
@@ -212,6 +235,55 @@ components:
         - originalFilename
         - createdAt
     ScanResult:
+      type: object
+      properties:
+        vendor:
+          type: string
+        date:
+          type: ["string", "null"]
+        total:
+          type: ["number", "null"]
+        currency:
+          type: string
+        taxCategory:
+          type: string
+        notes:
+          type: ["string", "null"]
+        originalFilename:
+          type: string
+        possibleDuplicate:
+          oneOf:
+            - $ref: "#/components/schemas/Receipt"
+            - type: "null"
+      required:
+        - vendor
+        - date
+        - total
+        - currency
+        - taxCategory
+        - notes
+        - originalFilename
+    ReceiptCreate:
+      type: object
+      properties:
+        vendor:
+          type: string
+        date:
+          type: ["string", "null"]
+        total:
+          type: ["number", "null"]
+        currency:
+          type: string
+        taxCategory:
+          type: string
+        notes:
+          type: ["string", "null"]
+        originalFilename:
+          type: string
+      required:
+        - vendor
+        - originalFilename
+    ReceiptCreateResult:
       allOf:
         - $ref: "#/components/schemas/Receipt"
         - type: object

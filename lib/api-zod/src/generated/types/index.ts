@@ -13,6 +13,8 @@ export * from './healthStatus';
 export * from './listReceiptsParams';
 export * from './monthTotal';
 export * from './receipt';
+export * from './receiptCreate';
+export * from './receiptCreateResult';
 export * from './receiptFileUpload';
 export * from './receiptSummary';
 export * from './receiptUpdate';

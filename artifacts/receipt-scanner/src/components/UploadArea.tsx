@@ -1,35 +1,24 @@
 import { useCallback, useState } from "react";
-import { format } from "date-fns";
 import { UploadCloud, Loader2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { 
+import {
   getListReceiptsQueryKey,
   getGetReceiptsSummaryQueryKey,
-  useDeleteReceipt,
-  type Receipt,
-  type ScanResult
+  useCreateReceipt,
+  type ScanResult,
 } from "@workspace/api-client-react";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
+import { ReceiptReviewDialog, type ReviewDraft } from "./ReceiptReviewDialog";
 
 export function UploadArea() {
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
-  const [scanned, setScanned] = useState<Receipt | null>(null);
-  const [duplicate, setDuplicate] = useState<Receipt | null>(null);
+  const [scan, setScan] = useState<ScanResult | null>(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const deleteReceipt = useDeleteReceipt();
+  const createReceipt = useCreateReceipt();
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: getListReceiptsQueryKey() });
@@ -52,18 +41,8 @@ export function UploadArea() {
       }
 
       const result: ScanResult = await res.json();
-
-      toast({
-        title: "Receipt Scanned",
-        description: "Successfully processed and saved.",
-      });
-
-      invalidate();
-
-      if (result.possibleDuplicate) {
-        setScanned(result);
-        setDuplicate(result.possibleDuplicate);
-      }
+      setScan(result);
+      setReviewOpen(true);
     } catch (err) {
       toast({
         title: "Scan Failed",
@@ -75,23 +54,39 @@ export function UploadArea() {
     }
   };
 
-  const closeDialog = () => {
-    setScanned(null);
-    setDuplicate(null);
-  };
-
-  const confirmDuplicate = () => {
-    if (!scanned) return;
-    deleteReceipt.mutate({ id: scanned.id }, {
-      onSuccess: () => {
-        invalidate();
-        toast({ title: "Duplicate removed", description: "The duplicate receipt was deleted." });
+  const handleConfirm = (draft: ReviewDraft) => {
+    const total = draft.total.trim() === "" ? null : Number(draft.total);
+    createReceipt.mutate(
+      {
+        data: {
+          vendor: draft.vendor.trim(),
+          date: draft.date.trim() === "" ? null : draft.date,
+          total: total != null && Number.isFinite(total) ? total : null,
+          currency: draft.currency || "USD",
+          taxCategory: draft.taxCategory || "Uncategorized",
+          notes: draft.notes.trim() === "" ? null : draft.notes,
+          originalFilename: draft.originalFilename,
+        },
       },
-      onError: () => {
-        toast({ title: "Failed to remove duplicate", variant: "destructive" });
-      },
-      onSettled: closeDialog,
-    });
+      {
+        onSuccess: (saved) => {
+          invalidate();
+          if (saved.possibleDuplicate) {
+            toast({
+              title: "Saved — possible duplicate",
+              description: "This matches an entry from the last 24 hours. Remove it from the table if it's a repeat.",
+            });
+          } else {
+            toast({ title: "Saved to Ledger", description: "Your receipt was added." });
+          }
+          setReviewOpen(false);
+          setScan(null);
+        },
+        onError: () => {
+          toast({ title: "Failed to save", description: "Please try again.", variant: "destructive" });
+        },
+      }
+    );
   };
 
   const onDragOver = useCallback((e: React.DragEvent) => {
@@ -115,9 +110,6 @@ export function UploadArea() {
     const file = e.target.files?.[0];
     if (file) handleUpload(file);
   };
-
-  const fmtAmount = (r: Receipt) => (r.total != null ? `$${r.total.toFixed(2)}` : "—");
-  const fmtDate = (r: Receipt) => (r.date ? format(new Date(r.date), "MMM d, yyyy") : "—");
 
   return (
     <>
@@ -161,41 +153,16 @@ export function UploadArea() {
         </div>
       </div>
 
-      <AlertDialog open={!!duplicate} onOpenChange={(open) => !open && closeDialog()}>
-        <AlertDialogContent data-testid="duplicate-dialog">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Is this a duplicate?</AlertDialogTitle>
-            <AlertDialogDescription asChild>
-              <div className="space-y-3">
-                <p>
-                  This receipt looks like one you already logged in the last 24 hours.
-                  Same vendor, amount, and date.
-                </p>
-                {duplicate && (
-                  <div className="rounded-md border border-border bg-muted/40 p-3 text-sm text-foreground">
-                    <div className="font-medium">{duplicate.vendor}</div>
-                    <div className="font-mono">{fmtAmount(duplicate)}</div>
-                    <div className="text-muted-foreground">{fmtDate(duplicate)}</div>
-                  </div>
-                )}
-              </div>
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={closeDialog} data-testid="button-keep-both">
-              No, keep both
-            </AlertDialogCancel>
-            <AlertDialogAction
-              onClick={confirmDuplicate}
-              disabled={deleteReceipt.isPending}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              data-testid="button-delete-duplicate"
-            >
-              Yes, remove duplicate
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ReceiptReviewDialog
+        scan={scan}
+        open={reviewOpen}
+        onOpenChange={(open) => {
+          setReviewOpen(open);
+          if (!open) setScan(null);
+        }}
+        onConfirm={handleConfirm}
+        isSaving={createReceipt.isPending}
+      />
     </>
   );
 }

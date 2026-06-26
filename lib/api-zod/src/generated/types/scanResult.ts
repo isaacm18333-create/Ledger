@@ -7,6 +7,16 @@
  */
 import type { Receipt } from './receipt';
 
-export type ScanResult = Receipt & ({
+export interface ScanResult {
+  vendor: string;
+  /** @nullable */
+  date: string | null;
+  /** @nullable */
+  total: number | null;
+  currency: string;
+  taxCategory: string;
+  /** @nullable */
+  notes: string | null;
+  originalFilename: string;
   possibleDuplicate?: Receipt | null;
-});
+}

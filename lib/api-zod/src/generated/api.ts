@@ -40,13 +40,19 @@ export const ListReceiptsResponse = zod.array(ListReceiptsResponseItem)
 
 
 /**
- * @summary Upload and scan a receipt or invoice image/PDF
+ * @summary Save a reviewed receipt to the ledger
  */
-export const ScanReceiptBody = zod.object({
-  "file": zod.instanceof(File)
+export const CreateReceiptBody = zod.object({
+  "vendor": zod.string(),
+  "date": zod.string().nullish(),
+  "total": zod.number().nullish(),
+  "currency": zod.string().optional(),
+  "taxCategory": zod.string().optional(),
+  "notes": zod.string().nullish(),
+  "originalFilename": zod.string()
 })
 
-export const ScanReceiptResponse = zod.object({
+export const CreateReceiptResponse = zod.object({
   "id": zod.number(),
   "vendor": zod.string(),
   "date": zod.string().nullable(),
@@ -69,6 +75,35 @@ export const ScanReceiptResponse = zod.object({
   "createdAt": zod.coerce.date()
 }),zod.null()]).optional()
 }))
+
+
+/**
+ * @summary Upload and scan a receipt or invoice image/PDF
+ */
+export const ScanReceiptBody = zod.object({
+  "file": zod.instanceof(File)
+})
+
+export const ScanReceiptResponse = zod.object({
+  "vendor": zod.string(),
+  "date": zod.string().nullable(),
+  "total": zod.number().nullable(),
+  "currency": zod.string(),
+  "taxCategory": zod.string(),
+  "notes": zod.string().nullable(),
+  "originalFilename": zod.string(),
+  "possibleDuplicate": zod.union([zod.object({
+  "id": zod.number(),
+  "vendor": zod.string(),
+  "date": zod.string().nullable(),
+  "total": zod.number().nullable(),
+  "currency": zod.string(),
+  "taxCategory": zod.string(),
+  "notes": zod.string().nullable(),
+  "originalFilename": zod.string(),
+  "createdAt": zod.coerce.date()
+}),zod.null()]).optional()
+})
 
 
 /**

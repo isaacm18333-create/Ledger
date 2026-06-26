@@ -7,6 +7,7 @@ import { eq, desc, sql, and } from "drizzle-orm";
 import { openai } from "@workspace/integrations-openai-ai-server";
 import {
   ListReceiptsQueryParams,
+  CreateReceiptBody,
   GetReceiptParams,
   UpdateReceiptParams,
   UpdateReceiptBody,
@@ -142,6 +143,31 @@ Do not include any explanation, markdown, or text outside the JSON.`;
   };
 }
 
+// Duplicate detection: find a receipt with the same vendor (case-insensitive),
+// total, and date logged within the last 24 hours. Returns null when the values
+// are too sparse to compare (missing total or date) or no match is found.
+async function findRecentDuplicate(
+  vendor: string,
+  total: number | null,
+  date: string | null
+) {
+  if (total === null || date === null) return null;
+  const matches = await db
+    .select()
+    .from(receiptsTable)
+    .where(
+      and(
+        sql`lower(${receiptsTable.vendor}) = lower(${vendor})`,
+        eq(receiptsTable.total, total),
+        eq(receiptsTable.date, date),
+        sql`${receiptsTable.createdAt} >= now() - interval '24 hours'`
+      )
+    )
+    .orderBy(desc(receiptsTable.createdAt))
+    .limit(1);
+  return matches.length > 0 ? matches[0] : null;
+}
+
 // POST /receipts/scan
 router.post("/receipts/scan", upload.single("file"), async (req, res): Promise<void> => {
   if (!req.file) {
@@ -154,48 +180,64 @@ router.post("/receipts/scan", upload.single("file"), async (req, res): Promise<v
   try {
     const extracted = await extractReceiptData(filePath, req.file.mimetype);
 
-    // Duplicate detection: flag if a receipt with the same vendor, total, and
-    // date was already logged within the last 24 hours.
-    let possibleDuplicate = null;
-    if (extracted.total !== null && extracted.date !== null) {
-      const matches = await db
-        .select()
-        .from(receiptsTable)
-        .where(
-          and(
-            sql`lower(${receiptsTable.vendor}) = lower(${extracted.vendor})`,
-            eq(receiptsTable.total, extracted.total),
-            eq(receiptsTable.date, extracted.date),
-            sql`${receiptsTable.createdAt} >= now() - interval '24 hours'`
-          )
-        )
-        .orderBy(desc(receiptsTable.createdAt))
-        .limit(1);
-      if (matches.length > 0) {
-        possibleDuplicate = matches[0];
-      }
-    }
+    // Advisory duplicate check on the extracted values. Extraction does NOT
+    // persist — the receipt is saved later via POST /receipts after review,
+    // where the check is re-run against the final reviewed values.
+    const possibleDuplicate = await findRecentDuplicate(
+      extracted.vendor,
+      extracted.total,
+      extracted.date
+    );
 
-    const [receipt] = await db
-      .insert(receiptsTable)
-      .values({
-        vendor: extracted.vendor,
-        date: extracted.date,
-        total: extracted.total,
-        currency: extracted.currency,
-        taxCategory: extracted.taxCategory,
-        notes: extracted.notes,
-        originalFilename: req.file.originalname,
-      })
-      .returning();
-
-    res.status(201).json({ ...receipt, possibleDuplicate });
+    res.status(200).json({
+      vendor: extracted.vendor,
+      date: extracted.date,
+      total: extracted.total,
+      currency: extracted.currency,
+      taxCategory: extracted.taxCategory,
+      notes: extracted.notes,
+      originalFilename: req.file.originalname,
+      possibleDuplicate,
+    });
   } catch (err) {
     req.log.error({ err }, "Failed to scan receipt");
-    // Clean up uploaded file on error
-    try { fs.unlinkSync(filePath); } catch {}
     res.status(422).json({ error: "Could not extract data from the uploaded file. Please try a clearer image." });
+  } finally {
+    // The extracted draft is all we keep — remove the temp upload either way.
+    try { fs.unlinkSync(filePath); } catch {}
   }
+});
+
+// POST /receipts — save a reviewed receipt to the ledger
+router.post("/receipts", async (req, res): Promise<void> => {
+  const body = CreateReceiptBody.safeParse(req.body);
+  if (!body.success) {
+    res.status(400).json({ error: body.error.message });
+    return;
+  }
+
+  const vendor = body.data.vendor;
+  const date = body.data.date ?? null;
+  const total = body.data.total ?? null;
+
+  // Re-check for duplicates against the final reviewed values (the user may
+  // have edited vendor/date/total in the review step) and surface the result.
+  const possibleDuplicate = await findRecentDuplicate(vendor, total, date);
+
+  const [receipt] = await db
+    .insert(receiptsTable)
+    .values({
+      vendor,
+      date,
+      total,
+      currency: body.data.currency ?? "USD",
+      taxCategory: body.data.taxCategory ?? "Uncategorized",
+      notes: body.data.notes ?? null,
+      originalFilename: body.data.originalFilename,
+    })
+    .returning();
+
+  res.status(201).json({ ...receipt, possibleDuplicate });
 });
 
 // GET /receipts

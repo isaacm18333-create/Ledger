@@ -24,7 +24,34 @@ export interface Receipt {
   createdAt: string;
 }
 
-export type ScanResult = Receipt & ({
+export interface ScanResult {
+  vendor: string;
+  /** @nullable */
+  date: string | null;
+  /** @nullable */
+  total: number | null;
+  currency: string;
+  taxCategory: string;
+  /** @nullable */
+  notes: string | null;
+  originalFilename: string;
+  possibleDuplicate?: Receipt | null;
+}
+
+export interface ReceiptCreate {
+  vendor: string;
+  /** @nullable */
+  date?: string | null;
+  /** @nullable */
+  total?: number | null;
+  currency?: string;
+  taxCategory?: string;
+  /** @nullable */
+  notes?: string | null;
+  originalFilename: string;
+}
+
+export type ReceiptCreateResult = Receipt & ({
   possibleDuplicate?: Receipt | null;
 });
 

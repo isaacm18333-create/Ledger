@@ -25,6 +25,8 @@ import type {
   HealthStatus,
   ListReceiptsParams,
   Receipt,
+  ReceiptCreate,
+  ReceiptCreateResult,
   ReceiptFileUpload,
   ReceiptSummary,
   ReceiptUpdate,
@@ -219,6 +221,76 @@ export function useListReceipts<TData = Awaited<ReturnType<typeof listReceipts>>
 
 
 
+
+export const getCreateReceiptUrl = () => {
+
+
+
+
+  return `/api/receipts`
+}
+
+/**
+ * @summary Save a reviewed receipt to the ledger
+ */
+export const createReceipt = async (receiptCreate: ReceiptCreate, options?: RequestInit): Promise<ReceiptCreateResult> => {
+
+  return customFetch<ReceiptCreateResult>(getCreateReceiptUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(receiptCreate)
+  }
+);}
+
+
+
+
+export const getCreateReceiptMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createReceipt>>, TError,{data: BodyType<ReceiptCreate>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createReceipt>>, TError,{data: BodyType<ReceiptCreate>}, TContext> => {
+
+const mutationKey = ['createReceipt'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createReceipt>>, {data: BodyType<ReceiptCreate>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createReceipt(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateReceiptMutationResult = NonNullable<Awaited<ReturnType<typeof createReceipt>>>
+    export type CreateReceiptMutationBody = BodyType<ReceiptCreate>
+    export type CreateReceiptMutationError = ErrorType<ApiError>
+
+    /**
+ * @summary Save a reviewed receipt to the ledger
+ */
+export const useCreateReceipt = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createReceipt>>, TError,{data: BodyType<ReceiptCreate>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createReceipt>>,
+        TError,
+        {data: BodyType<ReceiptCreate>},
+        TContext
+      > => {
+      return useMutation(getCreateReceiptMutationOptions(options));
+    }
 
 export const getScanReceiptUrl = () => {
 
