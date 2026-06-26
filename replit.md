@@ -1,36 +1,52 @@
-# [Project name]
+# Ledger — Receipt Scanner for Freelancers
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+A freelancer tax tool: upload a photo or PDF of a receipt/invoice, AI extracts the key data, and you get a clean downloadable spreadsheet for tax season.
 
 ## Run & Operate
 
-- `pnpm --filter @workspace/api-server run dev` — run the API server (port 5000)
+- `pnpm --filter @workspace/api-server run dev` — run the API server (port 8080)
+- `pnpm --filter @workspace/receipt-scanner run dev` — run the frontend (port 25102)
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
 - `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
 - Required env: `DATABASE_URL` — Postgres connection string
+- Required env: `AI_INTEGRATIONS_OPENAI_BASE_URL`, `AI_INTEGRATIONS_OPENAI_API_KEY` — Replit AI Integrations (auto-provisioned)
 
 ## Stack
 
 - pnpm workspaces, Node.js 24, TypeScript 5.9
+- Frontend: React + Vite, TailwindCSS, shadcn/ui, Wouter routing
 - API: Express 5
 - DB: PostgreSQL + Drizzle ORM
+- AI: OpenAI gpt-5.1 vision (via Replit AI Integrations, no API key needed)
 - Validation: Zod (`zod/v4`), `drizzle-zod`
 - API codegen: Orval (from OpenAPI spec)
 - Build: esbuild (CJS bundle)
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- `lib/api-spec/openapi.yaml` — API contract (source of truth)
+- `lib/db/src/schema/receipts.ts` — receipts table schema
+- `artifacts/api-server/src/routes/receipts.ts` — all receipt routes + AI extraction logic
+- `artifacts/receipt-scanner/src/pages/Home.tsx` — main app page
+- `artifacts/receipt-scanner/src/components/` — UploadArea, ReceiptsTable, ReceiptsSummary
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- OpenAI vision model (gpt-5.1) runs server-side — the uploaded file is base64-encoded and sent with a structured prompt; JSON is parsed from the response
+- File uploads use multer to disk (artifacts/api-server/uploads/) — files persist but are cleaned up on scan errors
+- CSV export is a raw GET /api/receipts/export endpoint (not in OpenAPI spec) — frontend uses raw fetch + Blob download
+- Summary stats use raw SQL via `db.execute()` — Drizzle query builder `.rows` access needed for node-postgres
+- Tax categories are a fixed list of 12 common freelancer expense types
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+- Upload a receipt photo (JPEG, PNG, WebP) or PDF invoice
+- AI extracts: vendor name, date, total amount, currency, tax category, notes
+- View all receipts in a sortable table; inline-edit any field
+- Summary dashboard: total spend, count, by-category breakdown, top vendors
+- One-click CSV download for tax season
 
 ## User preferences
 
@@ -38,7 +54,10 @@ _Populate as you build — explicit user instructions worth remembering across s
 
 ## Gotchas
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
+- Always run `pnpm --filter @workspace/api-spec run codegen` after spec changes, before touching routes
+- `db.execute(sql`...`)` returns `{ rows: [] }` — always access `.rows`, NOT the result directly
+- The scan endpoint uses multipart/form-data — use raw fetch + FormData on the frontend, not the generated hook
+- Tax category list is hardcoded in both `receipts.ts` routes file and the frontend dropdown — keep them in sync
 
 ## Pointers
 

@@ -1,0 +1,372 @@
+import { Router, type IRouter } from "express";
+import multer from "multer";
+import path from "path";
+import fs from "fs";
+import { db, receiptsTable } from "@workspace/db";
+import { eq, desc, sql } from "drizzle-orm";
+import { openai } from "@workspace/integrations-openai-ai-server";
+import {
+  ListReceiptsQueryParams,
+  GetReceiptParams,
+  UpdateReceiptParams,
+  UpdateReceiptBody,
+  DeleteReceiptParams,
+  GetReceiptsSummaryQueryParams,
+} from "@workspace/api-zod";
+import { logger } from "../lib/logger";
+
+const router: IRouter = Router();
+
+const workspaceRoot = process.cwd().endsWith(path.join("artifacts", "api-server"))
+  ? path.resolve(process.cwd(), "../..")
+  : process.cwd();
+
+const uploadsDir = path.resolve(workspaceRoot, "artifacts/api-server/uploads");
+if (!fs.existsSync(uploadsDir)) {
+  fs.mkdirSync(uploadsDir, { recursive: true });
+}
+
+const storage = multer.diskStorage({
+  destination: uploadsDir,
+  filename: (_req, file, cb) => {
+    const unique = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
+    cb(null, `${unique}${path.extname(file.originalname)}`);
+  },
+});
+
+const upload = multer({
+  storage,
+  limits: { fileSize: 20 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const allowed = ["image/jpeg", "image/png", "image/webp", "image/gif", "application/pdf"];
+    if (allowed.includes(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error("Only images (JPEG, PNG, WebP, GIF) and PDFs are allowed"));
+    }
+  },
+});
+
+const TAX_CATEGORIES = [
+  "Advertising & Marketing",
+  "Business Meals & Entertainment",
+  "Equipment & Hardware",
+  "Home Office",
+  "Insurance",
+  "Legal & Professional Services",
+  "Office Supplies",
+  "Software & Subscriptions",
+  "Travel & Transportation",
+  "Utilities",
+  "Other Business Expense",
+  "Uncategorized",
+];
+
+async function extractReceiptData(filePath: string, mimeType: string): Promise<{
+  vendor: string;
+  date: string | null;
+  total: number | null;
+  currency: string;
+  taxCategory: string;
+  notes: string | null;
+}> {
+  let imageContent: { type: "image_url"; image_url: { url: string } };
+
+  if (mimeType === "application/pdf") {
+    // For PDFs, convert first page to base64 and send as image
+    const fileBuffer = fs.readFileSync(filePath);
+    const base64 = fileBuffer.toString("base64");
+    imageContent = {
+      type: "image_url",
+      image_url: { url: `data:application/pdf;base64,${base64}` },
+    };
+  } else {
+    const fileBuffer = fs.readFileSync(filePath);
+    const base64 = fileBuffer.toString("base64");
+    imageContent = {
+      type: "image_url",
+      image_url: { url: `data:${mimeType};base64,${base64}` },
+    };
+  }
+
+  const prompt = `You are a receipt/invoice data extraction assistant for a freelancer tax tool.
+
+Extract the following fields from this receipt or invoice image:
+1. vendor: The business or merchant name (required, use "Unknown Vendor" if not found)
+2. date: The transaction date in YYYY-MM-DD format (null if not found)
+3. total: The total amount as a number (null if not found, exclude currency symbols)
+4. currency: The 3-letter ISO currency code (default "USD" if not specified)
+5. taxCategory: One of these exact categories: ${TAX_CATEGORIES.join(", ")}
+6. notes: Any relevant notes like invoice number, description, or special notes (null if none)
+
+Respond ONLY with a valid JSON object matching exactly this structure:
+{
+  "vendor": "string",
+  "date": "YYYY-MM-DD or null",
+  "total": number_or_null,
+  "currency": "USD",
+  "taxCategory": "one of the listed categories",
+  "notes": "string or null"
+}
+
+Do not include any explanation, markdown, or text outside the JSON.`;
+
+  const response = await openai.chat.completions.create({
+    model: "gpt-5.1",
+    max_completion_tokens: 512,
+    messages: [
+      {
+        role: "user",
+        content: [
+          imageContent,
+          { type: "text", text: prompt },
+        ],
+      },
+    ],
+  });
+
+  const content = response.choices[0]?.message?.content ?? "";
+  const jsonMatch = content.match(/\{[\s\S]*\}/);
+  if (!jsonMatch) {
+    throw new Error("Could not parse AI response as JSON");
+  }
+
+  const parsed = JSON.parse(jsonMatch[0]);
+  return {
+    vendor: parsed.vendor || "Unknown Vendor",
+    date: parsed.date || null,
+    total: typeof parsed.total === "number" ? parsed.total : null,
+    currency: parsed.currency || "USD",
+    taxCategory: TAX_CATEGORIES.includes(parsed.taxCategory) ? parsed.taxCategory : "Uncategorized",
+    notes: parsed.notes || null,
+  };
+}
+
+// POST /receipts/scan
+router.post("/receipts/scan", upload.single("file"), async (req, res): Promise<void> => {
+  if (!req.file) {
+    res.status(400).json({ error: "No file uploaded" });
+    return;
+  }
+
+  const filePath = req.file.path;
+
+  try {
+    const extracted = await extractReceiptData(filePath, req.file.mimetype);
+
+    const [receipt] = await db
+      .insert(receiptsTable)
+      .values({
+        vendor: extracted.vendor,
+        date: extracted.date,
+        total: extracted.total,
+        currency: extracted.currency,
+        taxCategory: extracted.taxCategory,
+        notes: extracted.notes,
+        originalFilename: req.file.originalname,
+      })
+      .returning();
+
+    res.status(201).json(receipt);
+  } catch (err) {
+    req.log.error({ err }, "Failed to scan receipt");
+    // Clean up uploaded file on error
+    try { fs.unlinkSync(filePath); } catch {}
+    res.status(422).json({ error: "Could not extract data from the uploaded file. Please try a clearer image." });
+  }
+});
+
+// GET /receipts
+router.get("/receipts", async (req, res): Promise<void> => {
+  const params = ListReceiptsQueryParams.safeParse(req.query);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+
+  let query = db.select().from(receiptsTable).$dynamic();
+
+  if (params.data.category) {
+    query = query.where(eq(receiptsTable.taxCategory, params.data.category));
+  }
+
+  if (params.data.year) {
+    query = query.where(
+      sql`EXTRACT(YEAR FROM ${receiptsTable.createdAt}) = ${params.data.year}`
+    );
+  }
+
+  const receipts = await query.orderBy(desc(receiptsTable.createdAt));
+  res.json(receipts);
+});
+
+// GET /receipts/export
+router.get("/receipts/export", async (req, res): Promise<void> => {
+  const receipts = await db
+    .select()
+    .from(receiptsTable)
+    .orderBy(desc(receiptsTable.createdAt));
+
+  const headers = ["ID", "Vendor", "Date", "Total", "Currency", "Tax Category", "Notes", "Original File", "Created At"];
+
+  const csvRows = [
+    headers.join(","),
+    ...receipts.map((r) => [
+      r.id,
+      `"${(r.vendor || "").replace(/"/g, '""')}"`,
+      r.date || "",
+      r.total ?? "",
+      r.currency || "",
+      `"${(r.taxCategory || "").replace(/"/g, '""')}"`,
+      `"${(r.notes || "").replace(/"/g, '""')}"`,
+      `"${(r.originalFilename || "").replace(/"/g, '""')}"`,
+      r.createdAt ? new Date(r.createdAt).toISOString() : "",
+    ].join(",")),
+  ];
+
+  const csv = csvRows.join("\n");
+
+  res.setHeader("Content-Type", "text/csv");
+  res.setHeader("Content-Disposition", `attachment; filename="receipts-${new Date().toISOString().split("T")[0]}.csv"`);
+  res.send(csv);
+});
+
+// GET /receipts/summary
+router.get("/receipts/summary", async (req, res): Promise<void> => {
+  const params = GetReceiptsSummaryQueryParams.safeParse(req.query);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+
+  const yearFilter = params.data.year
+    ? sql`WHERE EXTRACT(YEAR FROM created_at) = ${params.data.year}`
+    : sql`WHERE 1=1`;
+
+  const totalsRes = await db.execute(
+    sql`SELECT COALESCE(SUM(total), 0)::float as total_spend, COUNT(*)::int as receipt_count
+        FROM receipts
+        ${yearFilter}`
+  );
+  const totalsResult = totalsRes.rows[0] as { total_spend: number; receipt_count: number } | undefined;
+
+  const byCategoryRes = await db.execute(
+    sql`SELECT tax_category as category, COALESCE(SUM(total), 0)::float as total, COUNT(*)::int as count
+        FROM receipts
+        ${yearFilter}
+        GROUP BY tax_category ORDER BY total DESC`
+  );
+  const byCategory = byCategoryRes.rows as { category: string; total: number; count: number }[];
+
+  const byMonthRes = await db.execute(
+    sql`SELECT TO_CHAR(created_at, 'YYYY-MM') as month, COALESCE(SUM(total), 0)::float as total, COUNT(*)::int as count
+        FROM receipts
+        ${yearFilter}
+        GROUP BY month ORDER BY month DESC`
+  );
+  const byMonth = byMonthRes.rows as { month: string; total: number; count: number }[];
+
+  const topVendorsRes = await db.execute(
+    sql`SELECT vendor, COALESCE(SUM(total), 0)::float as total, COUNT(*)::int as count
+        FROM receipts
+        ${yearFilter}
+        GROUP BY vendor ORDER BY total DESC LIMIT 10`
+  );
+  const topVendors = topVendorsRes.rows as { vendor: string; total: number; count: number }[];
+
+  res.json({
+    totalSpend: totalsResult?.total_spend ?? 0,
+    receiptCount: totalsResult?.receipt_count ?? 0,
+    byCategory: Array.isArray(byCategory) ? byCategory : [],
+    byMonth: Array.isArray(byMonth) ? byMonth : [],
+    topVendors: Array.isArray(topVendors) ? topVendors : [],
+  });
+});
+
+// GET /receipts/:id
+router.get("/receipts/:id", async (req, res): Promise<void> => {
+  const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const params = GetReceiptParams.safeParse({ id: parseInt(raw, 10) });
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+
+  const [receipt] = await db
+    .select()
+    .from(receiptsTable)
+    .where(eq(receiptsTable.id, params.data.id));
+
+  if (!receipt) {
+    res.status(404).json({ error: "Receipt not found" });
+    return;
+  }
+
+  res.json(receipt);
+});
+
+// PATCH /receipts/:id
+router.patch("/receipts/:id", async (req, res): Promise<void> => {
+  const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const params = UpdateReceiptParams.safeParse({ id: parseInt(raw, 10) });
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+
+  const body = UpdateReceiptBody.safeParse(req.body);
+  if (!body.success) {
+    res.status(400).json({ error: body.error.message });
+    return;
+  }
+
+  const updateData: Record<string, unknown> = {};
+  if (body.data.vendor !== undefined) updateData.vendor = body.data.vendor;
+  if (body.data.date !== undefined) updateData.date = body.data.date;
+  if (body.data.total !== undefined) updateData.total = body.data.total;
+  if (body.data.currency !== undefined) updateData.currency = body.data.currency;
+  if (body.data.taxCategory !== undefined) updateData.taxCategory = body.data.taxCategory;
+  if (body.data.notes !== undefined) updateData.notes = body.data.notes;
+
+  if (Object.keys(updateData).length === 0) {
+    res.status(400).json({ error: "No fields to update" });
+    return;
+  }
+
+  const [receipt] = await db
+    .update(receiptsTable)
+    .set(updateData)
+    .where(eq(receiptsTable.id, params.data.id))
+    .returning();
+
+  if (!receipt) {
+    res.status(404).json({ error: "Receipt not found" });
+    return;
+  }
+
+  res.json(receipt);
+});
+
+// DELETE /receipts/:id
+router.delete("/receipts/:id", async (req, res): Promise<void> => {
+  const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const params = DeleteReceiptParams.safeParse({ id: parseInt(raw, 10) });
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+
+  const [receipt] = await db
+    .delete(receiptsTable)
+    .where(eq(receiptsTable.id, params.data.id))
+    .returning();
+
+  if (!receipt) {
+    res.status(404).json({ error: "Receipt not found" });
+    return;
+  }
+
+  res.sendStatus(204);
+});
+
+export default router;

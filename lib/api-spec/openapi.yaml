@@ -1,6 +1,5 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
   description: API specification
@@ -10,6 +9,8 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: receipts
+    description: Receipt scanning and management
 paths:
   /healthz:
     get:
@@ -24,6 +25,151 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /receipts:
+    get:
+      operationId: listReceipts
+      tags: [receipts]
+      summary: List all scanned receipts
+      parameters:
+        - name: category
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: year
+          in: query
+          required: false
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of receipts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Receipt"
+  /receipts/scan:
+    post:
+      operationId: scanReceipt
+      tags: [receipts]
+      summary: Upload and scan a receipt or invoice image/PDF
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/ReceiptFileUpload"
+      responses:
+        "201":
+          description: Scanned receipt
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Receipt"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "422":
+          description: Could not extract data from file
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /receipts/summary:
+    get:
+      operationId: getReceiptsSummary
+      tags: [receipts]
+      summary: Get aggregated summary stats for all receipts
+      parameters:
+        - name: year
+          in: query
+          required: false
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Summary statistics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReceiptSummary"
+  /receipts/{id}:
+    get:
+      operationId: getReceipt
+      tags: [receipts]
+      summary: Get a single receipt
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Receipt
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Receipt"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    patch:
+      operationId: updateReceipt
+      tags: [receipts]
+      summary: Update/correct a receipt
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReceiptUpdate"
+      responses:
+        "200":
+          description: Updated receipt
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Receipt"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    delete:
+      operationId: deleteReceipt
+      tags: [receipts]
+      summary: Delete a receipt
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
 components:
   schemas:
     HealthStatus:
@@ -33,4 +179,129 @@ components:
           type: string
       required:
         - status
-
+    Receipt:
+      type: object
+      properties:
+        id:
+          type: integer
+        vendor:
+          type: string
+        date:
+          type: ["string", "null"]
+        total:
+          type: ["number", "null"]
+        currency:
+          type: string
+        taxCategory:
+          type: string
+        notes:
+          type: ["string", "null"]
+        originalFilename:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - vendor
+        - date
+        - total
+        - currency
+        - taxCategory
+        - notes
+        - originalFilename
+        - createdAt
+    ReceiptUpdate:
+      type: object
+      properties:
+        vendor:
+          type: string
+        date:
+          type: string
+        total:
+          type: number
+        currency:
+          type: string
+        taxCategory:
+          type: string
+        notes:
+          type: string
+    ReceiptSummary:
+      type: object
+      properties:
+        totalSpend:
+          type: number
+        receiptCount:
+          type: integer
+        byCategory:
+          type: array
+          items:
+            $ref: "#/components/schemas/CategoryTotal"
+        byMonth:
+          type: array
+          items:
+            $ref: "#/components/schemas/MonthTotal"
+        topVendors:
+          type: array
+          items:
+            $ref: "#/components/schemas/VendorTotal"
+      required:
+        - totalSpend
+        - receiptCount
+        - byCategory
+        - byMonth
+        - topVendors
+    CategoryTotal:
+      type: object
+      properties:
+        category:
+          type: string
+        total:
+          type: number
+        count:
+          type: integer
+      required:
+        - category
+        - total
+        - count
+    MonthTotal:
+      type: object
+      properties:
+        month:
+          type: string
+        total:
+          type: number
+        count:
+          type: integer
+      required:
+        - month
+        - total
+        - count
+    VendorTotal:
+      type: object
+      properties:
+        vendor:
+          type: string
+        total:
+          type: number
+        count:
+          type: integer
+      required:
+        - vendor
+        - total
+        - count
+    ReceiptFileUpload:
+      type: object
+      properties:
+        file:
+          type: string
+          format: binary
+      required:
+        - file
+    ApiError:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
