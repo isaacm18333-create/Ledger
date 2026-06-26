@@ -1,6 +1,7 @@
 import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { UploadArea } from "@/components/UploadArea";
+import { UsageIndicator } from "@/components/UsageIndicator";
 import { ReceiptsSummary } from "@/components/ReceiptsSummary";
 import { ReceiptsTable } from "@/components/ReceiptsTable";
 
@@ -36,6 +37,7 @@ export default function Home() {
           <div>
             <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground mb-4">Scan Receipt</h2>
             <UploadArea />
+            <UsageIndicator />
           </div>
           
           <div>
