@@ -38,7 +38,7 @@ A freelancer tax tool: upload a photo or PDF of a receipt/invoice, AI extracts t
 - File uploads use multer to disk (artifacts/api-server/uploads/) — files persist but are cleaned up on scan errors
 - CSV export is a raw GET /api/receipts/export endpoint (not in OpenAPI spec) — frontend uses raw fetch + Blob download
 - Summary stats use raw SQL via `db.execute()` — Drizzle query builder `.rows` access needed for node-postgres
-- Tax categories are a fixed list of 12 common freelancer expense types
+- Tax categories are a fixed list of 14 common freelancer expense types; the AI prompt includes per-category guidance and is instructed to infer from line items, avoiding the "Other Business Expense" catch-all unless nothing fits
 
 ## Product
 

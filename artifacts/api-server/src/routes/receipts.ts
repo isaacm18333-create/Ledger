@@ -54,14 +54,34 @@ const TAX_CATEGORIES = [
   "Equipment & Hardware",
   "Home Office",
   "Insurance",
+  "Inventory & COGS",
   "Legal & Professional Services",
   "Office Supplies",
+  "Shipping & Logistics",
   "Software & Subscriptions",
   "Travel & Transportation",
   "Utilities",
   "Other Business Expense",
   "Uncategorized",
 ];
+
+// Short guidance the model uses to map line items to the right category.
+const CATEGORY_GUIDANCE: Record<string, string> = {
+  "Advertising & Marketing": "ads, sponsorships, promo materials, design/marketing services, social/Google ads",
+  "Business Meals & Entertainment": "restaurants, cafes, coffee, catering, client entertainment",
+  "Equipment & Hardware": "computers, monitors, phones, cameras, tools, durable physical equipment",
+  "Home Office": "rent/portion, furniture, office decor, home internet/electric used for work",
+  "Insurance": "liability, health, professional, equipment or business insurance premiums",
+  "Inventory & COGS": "raw materials, wholesale goods, parts, packaging, products bought to resell or make goods",
+  "Legal & Professional Services": "lawyers, accountants, consultants, contractors, agency/professional fees",
+  "Office Supplies": "pens, paper, ink, stationery, small consumable office items",
+  "Shipping & Logistics": "postage, couriers (UPS/FedEx/USPS/DHL), freight, fulfillment, shipping labels",
+  "Software & Subscriptions": "SaaS, apps, cloud hosting, domains, licenses, recurring digital subscriptions",
+  "Travel & Transportation": "flights, hotels, rideshare/taxi, fuel, parking, mileage, transit",
+  "Utilities": "electricity, water, gas, internet, phone/mobile service for the business",
+  "Other Business Expense": "a genuine business cost that clearly fits none of the categories above",
+  "Uncategorized": "only when the receipt is unreadable or there is no usable purchase info",
+};
 
 async function extractReceiptData(filePath: string, mimeType: string): Promise<{
   vendor: string;
@@ -90,6 +110,10 @@ async function extractReceiptData(filePath: string, mimeType: string): Promise<{
     };
   }
 
+  const categoryList = TAX_CATEGORIES.map(
+    (c) => `- ${c}: ${CATEGORY_GUIDANCE[c]}`
+  ).join("\n");
+
   const prompt = `You are a receipt/invoice data extraction assistant for a freelancer tax tool.
 
 Extract the following fields from this receipt or invoice image:
@@ -97,8 +121,18 @@ Extract the following fields from this receipt or invoice image:
 2. date: The transaction date in YYYY-MM-DD format (null if not found)
 3. total: The total amount as a number (null if not found, exclude currency symbols)
 4. currency: The 3-letter ISO currency code (default "USD" if not specified)
-5. taxCategory: One of these exact categories: ${TAX_CATEGORIES.join(", ")}
+5. taxCategory: The single best-fitting category (see rules below)
 6. notes: Any relevant notes like invoice number, description, or special notes (null if none)
+
+CATEGORIZATION RULES — this is the most important field, get it right:
+- Read the actual line items, product names, and the vendor's business type. Infer the category from WHAT WAS PURCHASED, not just the merchant.
+- Pick the SINGLE most specific category that fits the bulk of the spend.
+- If a receipt has mixed items, choose the category matching the largest/most representative portion.
+- "Other Business Expense" is a LAST RESORT. Do NOT use it just because you are unsure — choose the closest specific category instead. Only use it when the purchase is clearly a business cost that genuinely matches none of the specific categories.
+- Only use "Uncategorized" if the image is unreadable or contains no usable purchase information.
+
+Available categories (pick exactly one, by its exact name):
+${categoryList}
 
 Respond ONLY with a valid JSON object matching exactly this structure:
 {
