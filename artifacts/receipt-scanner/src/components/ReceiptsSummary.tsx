@@ -1,9 +1,12 @@
+import { useState } from "react";
 import { useGetReceiptsSummary } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { FileText, DollarSign, PieChart, TrendingUp } from "lucide-react";
+import { FileText, DollarSign, PieChart, TrendingUp, Maximize2 } from "lucide-react";
+import { CategoryPieChart3D } from "@/components/CategoryPieChart3D";
 
 export function ReceiptsSummary() {
   const { data: summary, isLoading } = useGetReceiptsSummary();
+  const [pieOpen, setPieOpen] = useState(false);
 
   if (isLoading || !summary) {
     return (
@@ -31,6 +34,7 @@ export function ReceiptsSummary() {
     : null;
 
   return (
+    <>
     <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8" data-testid="receipts-summary">
       <Card className="shadow-sm border-border bg-card">
         <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
@@ -56,7 +60,19 @@ export function ReceiptsSummary() {
         </CardContent>
       </Card>
 
-      <Card className="shadow-sm border-border bg-card">
+      <Card
+        role="button"
+        tabIndex={0}
+        onClick={() => setPieOpen(true)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            setPieOpen(true);
+          }
+        }}
+        className="group shadow-sm border-border bg-card cursor-pointer transition-all hover:shadow-md hover:border-primary/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+        data-testid="card-top-category"
+      >
         <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
           <CardTitle className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Top Category</CardTitle>
           <PieChart className="h-4 w-4" style={{ color: '#8B0000' }} />
@@ -65,11 +81,19 @@ export function ReceiptsSummary() {
           <div className="text-xl font-semibold text-foreground truncate" data-testid="text-top-category">
             {topCategory ? topCategory.category : "N/A"}
           </div>
-          {topCategory && (
-            <p className="text-xs text-muted-foreground font-mono mt-1">
-              {formatCurrency(topCategory.total)}
-            </p>
-          )}
+          <div className="flex items-center justify-between mt-1">
+            {topCategory ? (
+              <p className="text-xs text-muted-foreground font-mono">
+                {formatCurrency(topCategory.total)}
+              </p>
+            ) : (
+              <span />
+            )}
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary opacity-0 group-hover:opacity-100 transition-opacity">
+              <Maximize2 className="h-3 w-3" />
+              View 3D chart
+            </span>
+          </div>
         </CardContent>
       </Card>
 
@@ -90,5 +114,12 @@ export function ReceiptsSummary() {
         </CardContent>
       </Card>
     </div>
+
+      <CategoryPieChart3D
+        open={pieOpen}
+        onOpenChange={setPieOpen}
+        data={summary.byCategory}
+      />
+    </>
   );
 }
