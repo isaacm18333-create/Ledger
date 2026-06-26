@@ -35,7 +35,7 @@ export function ReceiptsSummary() {
       <Card className="shadow-sm border-border bg-card">
         <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
           <CardTitle className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Total Spend</CardTitle>
-          <DollarSign className="h-4 w-4 text-primary" />
+          <DollarSign className="h-4 w-4" style={{ color: '#228B22' }} />
         </CardHeader>
         <CardContent>
           <div className="text-3xl font-bold font-mono tracking-tight text-foreground" data-testid="text-total-spend">
@@ -47,7 +47,7 @@ export function ReceiptsSummary() {
       <Card className="shadow-sm border-border bg-card">
         <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
           <CardTitle className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Receipts</CardTitle>
-          <FileText className="h-4 w-4 text-primary" />
+          <FileText className="h-4 w-4" style={{ color: '#001F5B' }} />
         </CardHeader>
         <CardContent>
           <div className="text-3xl font-bold font-mono tracking-tight text-foreground" data-testid="text-receipt-count">
@@ -59,7 +59,7 @@ export function ReceiptsSummary() {
       <Card className="shadow-sm border-border bg-card">
         <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
           <CardTitle className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Top Category</CardTitle>
-          <PieChart className="h-4 w-4 text-primary" />
+          <PieChart className="h-4 w-4" style={{ color: '#8B0000' }} />
         </CardHeader>
         <CardContent>
           <div className="text-xl font-semibold text-foreground truncate" data-testid="text-top-category">
@@ -76,7 +76,7 @@ export function ReceiptsSummary() {
       <Card className="shadow-sm border-border bg-card">
         <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
           <CardTitle className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Top Vendor</CardTitle>
-          <TrendingUp className="h-4 w-4 text-primary" />
+          <TrendingUp className="h-4 w-4" style={{ color: '#22C55E' }} />
         </CardHeader>
         <CardContent>
           <div className="text-xl font-semibold text-foreground truncate" data-testid="text-top-vendor">
