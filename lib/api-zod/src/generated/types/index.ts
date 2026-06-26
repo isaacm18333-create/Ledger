@@ -19,4 +19,5 @@ export * from './receiptFileUpload';
 export * from './receiptSummary';
 export * from './receiptUpdate';
 export * from './scanResult';
+export * from './scanUsage';
 export * from './vendorTotal';

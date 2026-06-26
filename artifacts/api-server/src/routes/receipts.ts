@@ -2,7 +2,7 @@ import { Router, type IRouter } from "express";
 import multer from "multer";
 import path from "path";
 import fs from "fs";
-import { db, receiptsTable } from "@workspace/db";
+import { db, receiptsTable, scanUsageTable } from "@workspace/db";
 import { eq, desc, sql, and } from "drizzle-orm";
 import { openai } from "@workspace/integrations-openai-ai-server";
 import {
@@ -14,9 +14,30 @@ import {
   DeleteReceiptParams,
   GetReceiptsSummaryQueryParams,
 } from "@workspace/api-zod";
-import { logger } from "../lib/logger";
+import { requireAuth, type AuthedRequest } from "../middlewares/requireAuth";
 
 const router: IRouter = Router();
+
+// Every receipt route is per-user — require a signed-in Clerk session.
+router.use(requireAuth);
+
+const FREE_MONTHLY_SCAN_LIMIT = 10;
+
+// Current billing period as YYYY-MM in UTC (deterministic across timezones).
+function currentPeriod(): string {
+  return new Date().toISOString().slice(0, 7);
+}
+
+// Increment the user's scan counter for the current month (upsert).
+async function incrementScanUsage(userId: string): Promise<void> {
+  await db
+    .insert(scanUsageTable)
+    .values({ userId, period: currentPeriod(), count: 1 })
+    .onConflictDoUpdate({
+      target: [scanUsageTable.userId, scanUsageTable.period],
+      set: { count: sql`${scanUsageTable.count} + 1` },
+    });
+}
 
 const workspaceRoot = process.cwd().endsWith(path.join("artifacts", "api-server"))
   ? path.resolve(process.cwd(), "../..")
@@ -181,6 +202,7 @@ Do not include any explanation, markdown, or text outside the JSON.`;
 // total, and date logged within the last 24 hours. Returns null when the values
 // are too sparse to compare (missing total or date) or no match is found.
 async function findRecentDuplicate(
+  userId: string,
   vendor: string,
   total: number | null,
   date: string | null
@@ -191,6 +213,7 @@ async function findRecentDuplicate(
     .from(receiptsTable)
     .where(
       and(
+        eq(receiptsTable.userId, userId),
         sql`lower(${receiptsTable.vendor}) = lower(${vendor})`,
         eq(receiptsTable.total, total),
         eq(receiptsTable.date, date),
@@ -209,15 +232,20 @@ router.post("/receipts/scan", upload.single("file"), async (req, res): Promise<v
     return;
   }
 
+  const userId = (req as AuthedRequest).userId!;
   const filePath = req.file.path;
 
   try {
     const extracted = await extractReceiptData(filePath, req.file.mimetype);
 
+    // A scan = one AI extraction call; count it against the user's monthly quota.
+    await incrementScanUsage(userId);
+
     // Advisory duplicate check on the extracted values. Extraction does NOT
     // persist — the receipt is saved later via POST /receipts after review,
     // where the check is re-run against the final reviewed values.
     const possibleDuplicate = await findRecentDuplicate(
+      userId,
       extracted.vendor,
       extracted.total,
       extracted.date
@@ -250,17 +278,19 @@ router.post("/receipts", async (req, res): Promise<void> => {
     return;
   }
 
+  const userId = (req as AuthedRequest).userId!;
   const vendor = body.data.vendor;
   const date = body.data.date ?? null;
   const total = body.data.total ?? null;
 
   // Re-check for duplicates against the final reviewed values (the user may
   // have edited vendor/date/total in the review step) and surface the result.
-  const possibleDuplicate = await findRecentDuplicate(vendor, total, date);
+  const possibleDuplicate = await findRecentDuplicate(userId, vendor, total, date);
 
   const [receipt] = await db
     .insert(receiptsTable)
     .values({
+      userId,
       vendor,
       date,
       total,
@@ -282,27 +312,49 @@ router.get("/receipts", async (req, res): Promise<void> => {
     return;
   }
 
-  let query = db.select().from(receiptsTable).$dynamic();
+  const userId = (req as AuthedRequest).userId!;
+  const conditions = [eq(receiptsTable.userId, userId)];
 
   if (params.data.category) {
-    query = query.where(eq(receiptsTable.taxCategory, params.data.category));
+    conditions.push(eq(receiptsTable.taxCategory, params.data.category));
   }
 
   if (params.data.year) {
-    query = query.where(
+    conditions.push(
       sql`EXTRACT(YEAR FROM ${receiptsTable.createdAt}) = ${params.data.year}`
     );
   }
 
-  const receipts = await query.orderBy(desc(receiptsTable.createdAt));
+  const receipts = await db
+    .select()
+    .from(receiptsTable)
+    .where(and(...conditions))
+    .orderBy(desc(receiptsTable.createdAt));
   res.json(receipts);
+});
+
+// GET /receipts/usage — current month scan usage for the freemium meter
+router.get("/receipts/usage", async (req, res): Promise<void> => {
+  const userId = (req as AuthedRequest).userId!;
+  const [row] = await db
+    .select()
+    .from(scanUsageTable)
+    .where(
+      and(
+        eq(scanUsageTable.userId, userId),
+        eq(scanUsageTable.period, currentPeriod())
+      )
+    );
+  res.json({ used: row?.count ?? 0, limit: FREE_MONTHLY_SCAN_LIMIT });
 });
 
 // GET /receipts/export
 router.get("/receipts/export", async (req, res): Promise<void> => {
+  const userId = (req as AuthedRequest).userId!;
   const receipts = await db
     .select()
     .from(receiptsTable)
+    .where(eq(receiptsTable.userId, userId))
     .orderBy(desc(receiptsTable.createdAt));
 
   const headers = ["ID", "Vendor", "Date", "Total", "Currency", "Tax Category", "Notes", "Original File", "Created At"];
@@ -337,9 +389,10 @@ router.get("/receipts/summary", async (req, res): Promise<void> => {
     return;
   }
 
+  const userId = (req as AuthedRequest).userId!;
   const yearFilter = params.data.year
-    ? sql`WHERE EXTRACT(YEAR FROM created_at) = ${params.data.year}`
-    : sql`WHERE 1=1`;
+    ? sql`WHERE user_id = ${userId} AND EXTRACT(YEAR FROM created_at) = ${params.data.year}`
+    : sql`WHERE user_id = ${userId}`;
 
   const totalsRes = await db.execute(
     sql`SELECT COALESCE(SUM(total), 0)::float as total_spend, COUNT(*)::int as receipt_count
@@ -390,10 +443,11 @@ router.get("/receipts/:id", async (req, res): Promise<void> => {
     return;
   }
 
+  const userId = (req as AuthedRequest).userId!;
   const [receipt] = await db
     .select()
     .from(receiptsTable)
-    .where(eq(receiptsTable.id, params.data.id));
+    .where(and(eq(receiptsTable.id, params.data.id), eq(receiptsTable.userId, userId)));
 
   if (!receipt) {
     res.status(404).json({ error: "Receipt not found" });
@@ -431,10 +485,11 @@ router.patch("/receipts/:id", async (req, res): Promise<void> => {
     return;
   }
 
+  const userId = (req as AuthedRequest).userId!;
   const [receipt] = await db
     .update(receiptsTable)
     .set(updateData)
-    .where(eq(receiptsTable.id, params.data.id))
+    .where(and(eq(receiptsTable.id, params.data.id), eq(receiptsTable.userId, userId)))
     .returning();
 
   if (!receipt) {
@@ -454,9 +509,10 @@ router.delete("/receipts/:id", async (req, res): Promise<void> => {
     return;
   }
 
+  const userId = (req as AuthedRequest).userId!;
   const [receipt] = await db
     .delete(receiptsTable)
-    .where(eq(receiptsTable.id, params.data.id))
+    .where(and(eq(receiptsTable.id, params.data.id), eq(receiptsTable.userId, userId)))
     .returning();
 
   if (!receipt) {

@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   getListReceiptsQueryKey,
   getGetReceiptsSummaryQueryKey,
+  getGetScanUsageQueryKey,
   useCreateReceipt,
   type ScanResult,
 } from "@workspace/api-client-react";
@@ -41,6 +42,8 @@ export function UploadArea() {
       }
 
       const result: ScanResult = await res.json();
+      // A scan consumes one of the user's monthly quota — refresh the meter.
+      queryClient.invalidateQueries({ queryKey: getGetScanUsageQueryKey() });
       setScan(result);
       setReviewOpen(true);
     } catch (err) {

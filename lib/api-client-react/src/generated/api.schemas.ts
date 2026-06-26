@@ -64,6 +64,11 @@ export interface ReceiptUpdate {
   notes?: string;
 }
 
+export interface ScanUsage {
+  used: number;
+  limit: number;
+}
+
 export interface CategoryTotal {
   category: string;
   total: number;

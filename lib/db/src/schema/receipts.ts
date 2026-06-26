@@ -4,6 +4,7 @@ import { z } from "zod/v4";
 
 export const receiptsTable = pgTable("receipts", {
   id: serial("id").primaryKey(),
+  userId: text("user_id"),
   vendor: text("vendor").notNull(),
   date: text("date"),
   total: doublePrecision("total"),

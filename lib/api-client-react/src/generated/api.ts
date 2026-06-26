@@ -30,7 +30,8 @@ import type {
   ReceiptFileUpload,
   ReceiptSummary,
   ReceiptUpdate,
-  ScanResult
+  ScanResult,
+  ScanUsage
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -363,6 +364,83 @@ export const useScanReceipt = <TError = ErrorType<ApiError>,
       > => {
       return useMutation(getScanReceiptMutationOptions(options));
     }
+
+export const getGetScanUsageUrl = () => {
+
+
+
+
+  return `/api/receipts/usage`
+}
+
+/**
+ * @summary Get the current month's scan usage for the signed-in user
+ */
+export const getScanUsage = async ( options?: RequestInit): Promise<ScanUsage> => {
+
+  return customFetch<ScanUsage>(getGetScanUsageUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetScanUsageQueryKey = () => {
+    return [
+    `/api/receipts/usage`
+    ] as const;
+    }
+
+
+export const getGetScanUsageQueryOptions = <TData = Awaited<ReturnType<typeof getScanUsage>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getScanUsage>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetScanUsageQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getScanUsage>>> = ({ signal }) => getScanUsage({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getScanUsage>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetScanUsageQueryResult = NonNullable<Awaited<ReturnType<typeof getScanUsage>>>
+export type GetScanUsageQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get the current month's scan usage for the signed-in user
+ */
+
+export function useGetScanUsage<TData = Awaited<ReturnType<typeof getScanUsage>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getScanUsage>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetScanUsageQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetReceiptsSummaryUrl = (params?: GetReceiptsSummaryParams,) => {
   const normalizedParams = new URLSearchParams();

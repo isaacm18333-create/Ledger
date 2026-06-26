@@ -107,6 +107,15 @@ export const ScanReceiptResponse = zod.object({
 
 
 /**
+ * @summary Get the current month's scan usage for the signed-in user
+ */
+export const GetScanUsageResponse = zod.object({
+  "used": zod.number(),
+  "limit": zod.number()
+})
+
+
+/**
  * @summary Get aggregated summary stats for all receipts
  */
 export const GetReceiptsSummaryQueryParams = zod.object({

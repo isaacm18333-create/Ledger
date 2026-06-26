@@ -103,6 +103,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+  /receipts/usage:
+    get:
+      operationId: getScanUsage
+      tags: [receipts]
+      summary: Get the current month's scan usage for the signed-in user
+      responses:
+        "200":
+          description: Scan usage for the current billing period
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScanUsage"
   /receipts/summary:
     get:
       operationId: getReceiptsSummary
@@ -307,6 +319,16 @@ components:
           type: string
         notes:
           type: string
+    ScanUsage:
+      type: object
+      properties:
+        used:
+          type: integer
+        limit:
+          type: integer
+      required:
+        - used
+        - limit
     ReceiptSummary:
       type: object
       properties:
