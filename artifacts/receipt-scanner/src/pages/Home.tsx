@@ -33,7 +33,7 @@ export default function Home() {
         </section>
 
         <section className="grid gap-8 md:grid-cols-[1fr_2fr] items-start">
-          <div className="sticky top-24">
+          <div>
             <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground mb-4">Scan Receipt</h2>
             <UploadArea />
           </div>
