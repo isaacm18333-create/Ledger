@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { format } from "date-fns";
-import { Edit2, Trash2, Check, X } from "lucide-react";
+import { Edit2, Trash2, Check, X, Search } from "lucide-react";
 import { 
   useListReceipts, 
   useUpdateReceipt, 
@@ -13,8 +13,40 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { TAX_CATEGORIES } from "@/lib/categories";
+
+const DATE_RANGES = [
+  { value: "all", label: "All time" },
+  { value: "30d", label: "Last 30 days" },
+  { value: "90d", label: "Last 90 days" },
+  { value: "year", label: "This year" },
+  { value: "lastyear", label: "Last year" },
+] as const;
+
+type DateRange = (typeof DATE_RANGES)[number]["value"];
+
+function matchesDateRange(receipt: Receipt, range: DateRange): boolean {
+  if (range === "all") return true;
+  if (!receipt.date) return false;
+  const d = new Date(receipt.date);
+  if (isNaN(d.getTime())) return false;
+  const now = new Date();
+  if (range === "year") return d.getFullYear() === now.getFullYear();
+  if (range === "lastyear") return d.getFullYear() === now.getFullYear() - 1;
+  const days = range === "30d" ? 30 : 90;
+  const cutoff = new Date();
+  cutoff.setDate(cutoff.getDate() - days);
+  return d >= cutoff;
+}
 
 function useReceiptRow(receipt: Receipt) {
   const [isEditing, setIsEditing] = useState(false);
@@ -204,9 +236,79 @@ function ReceiptCard({ receipt }: { receipt: Receipt }) {
   );
 }
 
+function FilterBar({
+  search,
+  setSearch,
+  category,
+  setCategory,
+  dateRange,
+  setDateRange,
+}: {
+  search: string;
+  setSearch: (v: string) => void;
+  category: string;
+  setCategory: (v: string) => void;
+  dateRange: DateRange;
+  setDateRange: (v: DateRange) => void;
+}) {
+  return (
+    <div className="flex flex-col sm:flex-row gap-2 mb-4">
+      <div className="relative flex-1">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+        <Input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search by vendor..."
+          className="pl-9 h-9 text-sm"
+          data-testid="input-search-vendor"
+        />
+      </div>
+      <Select value={category} onValueChange={setCategory}>
+        <SelectTrigger className="h-9 sm:w-44 text-sm" data-testid="select-filter-category">
+          <SelectValue placeholder="Category" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">All categories</SelectItem>
+          {TAX_CATEGORIES.map((cat) => (
+            <SelectItem key={cat} value={cat}>
+              {cat}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <Select value={dateRange} onValueChange={(v) => setDateRange(v as DateRange)}>
+        <SelectTrigger className="h-9 sm:w-40 text-sm" data-testid="select-filter-date">
+          <SelectValue placeholder="Date range" />
+        </SelectTrigger>
+        <SelectContent>
+          {DATE_RANGES.map((r) => (
+            <SelectItem key={r.value} value={r.value}>
+              {r.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
 export function ReceiptsTable() {
   const { data: receipts, isLoading } = useListReceipts();
   const isMobile = useIsMobile();
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("all");
+  const [dateRange, setDateRange] = useState<DateRange>("all");
+
+  const filtered = useMemo(() => {
+    if (!receipts) return [];
+    const q = search.trim().toLowerCase();
+    return receipts.filter((r) => {
+      if (q && !r.vendor.toLowerCase().includes(q)) return false;
+      if (category !== "all" && r.taxCategory !== category) return false;
+      if (!matchesDateRange(r, dateRange)) return false;
+      return true;
+    });
+  }, [receipts, search, category, dateRange]);
 
   if (isLoading) {
     return (
@@ -225,34 +327,66 @@ export function ReceiptsTable() {
     );
   }
 
+  const filterBar = (
+    <FilterBar
+      search={search}
+      setSearch={setSearch}
+      category={category}
+      setCategory={setCategory}
+      dateRange={dateRange}
+      setDateRange={setDateRange}
+    />
+  );
+
+  const noMatches = (
+    <div className="rounded-md border border-dashed border-border p-12 text-center">
+      <p className="text-sm font-medium text-foreground mb-1">No matching receipts</p>
+      <p className="text-sm text-muted-foreground">Try adjusting your search or filters.</p>
+    </div>
+  );
+
   if (isMobile) {
     return (
-      <div className="space-y-3">
-        {receipts.map((receipt) => (
-          <ReceiptCard key={receipt.id} receipt={receipt} />
-        ))}
+      <div>
+        {filterBar}
+        {filtered.length === 0 ? (
+          noMatches
+        ) : (
+          <div className="space-y-3">
+            {filtered.map((receipt) => (
+              <ReceiptCard key={receipt.id} receipt={receipt} />
+            ))}
+          </div>
+        )}
       </div>
     );
   }
 
   return (
-    <div className="rounded-md border border-border bg-card overflow-x-auto">
-      <Table>
-        <TableHeader className="bg-muted/50">
-          <TableRow>
-            <TableHead className="w-[30%]">Vendor</TableHead>
-            <TableHead>Date</TableHead>
-            <TableHead>Total</TableHead>
-            <TableHead>Category</TableHead>
-            <TableHead className="text-right">Actions</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {receipts.map((receipt) => (
-            <ReceiptRow key={receipt.id} receipt={receipt} />
-          ))}
-        </TableBody>
-      </Table>
+    <div>
+      {filterBar}
+      {filtered.length === 0 ? (
+        noMatches
+      ) : (
+        <div className="rounded-md border border-border bg-card overflow-x-auto">
+          <Table>
+            <TableHeader className="bg-muted/50">
+              <TableRow>
+                <TableHead className="w-[30%]">Vendor</TableHead>
+                <TableHead>Date</TableHead>
+                <TableHead>Total</TableHead>
+                <TableHead>Category</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filtered.map((receipt) => (
+                <ReceiptRow key={receipt.id} receipt={receipt} />
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
     </div>
   );
 }
