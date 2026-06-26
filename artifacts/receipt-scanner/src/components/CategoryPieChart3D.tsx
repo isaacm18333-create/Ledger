@@ -1,7 +1,7 @@
-import { Component, useMemo, useRef, type ReactNode } from "react";
+import { Component, Suspense, useMemo, useRef, type ReactNode } from "react";
 import * as THREE from "three";
 import { Canvas } from "@react-three/fiber";
-import { OrbitControls, Html } from "@react-three/drei";
+import { OrbitControls, Text } from "@react-three/drei";
 import { Box } from "lucide-react";
 import type { Group } from "three";
 import {
@@ -19,25 +19,25 @@ type CategorySlice = {
 };
 
 const PALETTE = [
-  "#001F5B",
-  "#228B22",
-  "#8B0000",
-  "#4B0082",
-  "#B8860B",
-  "#008080",
-  "#C71585",
-  "#FF8C00",
-  "#2F4F4F",
-  "#6A5ACD",
-  "#A0522D",
-  "#0F766E",
-  "#9333EA",
-  "#475569",
+  "#FF2D78",
+  "#2E9BFF",
+  "#8BD32A",
+  "#FFC400",
+  "#FF8A1E",
+  "#2BC4B6",
+  "#A85CFF",
+  "#FF5A5A",
+  "#00C2A8",
+  "#FFD23F",
+  "#5B7CFF",
+  "#FF6FB5",
+  "#39D353",
+  "#FF9F1C",
 ];
 
 const RADIUS = 3;
 const HEIGHT = 0.9;
-const EXPLODE = 0.12;
+const EXPLODE = 0.1;
 
 const formatCurrency = (val: number) =>
   new Intl.NumberFormat("en-US", {
@@ -50,15 +50,11 @@ function Slice({
   startAngle,
   endAngle,
   color,
-  label,
-  value,
   percent,
 }: {
   startAngle: number;
   endAngle: number;
   color: string;
-  label: string;
-  value: number;
   percent: number;
 }) {
   const geometry = useMemo(() => {
@@ -79,8 +75,8 @@ function Slice({
   const mid = (startAngle + endAngle) / 2;
   const ox = Math.cos(mid) * EXPLODE;
   const oz = -Math.sin(mid) * EXPLODE;
-  const lx = Math.cos(mid) * (RADIUS * 0.62);
-  const lz = -Math.sin(mid) * (RADIUS * 0.62);
+  const lx = Math.cos(mid) * (RADIUS * 0.6) + ox;
+  const lz = -Math.sin(mid) * (RADIUS * 0.6) + oz;
 
   return (
     <group>
@@ -97,35 +93,21 @@ function Slice({
           metalness={0.15}
         />
       </mesh>
-      <Html
-        position={[lx, HEIGHT + 0.45, lz]}
-        center
-        distanceFactor={9}
-        occlude={false}
-        style={{ pointerEvents: "none" }}
-      >
-        <div
-          style={{
-            whiteSpace: "nowrap",
-            transform: "translateZ(0)",
-            background: "rgba(255,255,255,0.92)",
-            border: "1px solid rgba(0,0,0,0.08)",
-            borderRadius: 6,
-            padding: "4px 8px",
-            fontFamily: "'Outfit', sans-serif",
-            fontSize: 13,
-            color: "#0B1220",
-            boxShadow: "0 2px 6px rgba(0,0,0,0.08)",
-            textAlign: "center",
-            lineHeight: 1.25,
-          }}
+      {percent >= 4 && (
+        <Text
+          position={[lx, HEIGHT + 0.04, lz]}
+          rotation={[-Math.PI / 2, 0, 0]}
+          fontSize={0.42}
+          fontWeight={700}
+          color="#ffffff"
+          anchorX="center"
+          anchorY="middle"
+          outlineWidth={0.022}
+          outlineColor="#0f172a"
         >
-          <div style={{ fontWeight: 600 }}>{label}</div>
-          <div style={{ fontSize: 11, opacity: 0.7 }}>
-            {formatCurrency(value)} · {percent.toFixed(0)}%
-          </div>
-        </div>
-      </Html>
+          {`${percent.toFixed(1)}%`}
+        </Text>
+      )}
     </group>
   );
 }
@@ -146,8 +128,6 @@ function PieScene({ data }: { data: CategorySlice[] }) {
         startAngle: start,
         endAngle: end,
         color: PALETTE[i % PALETTE.length],
-        label: d.category,
-        value: d.total,
         percent: frac * 100,
       };
     });
@@ -170,17 +150,17 @@ function PieScene({ data }: { data: CategorySlice[] }) {
       />
       <directionalLight position={[-6, 4, -4]} intensity={0.35} />
       <group ref={groupRef} position={[0, -0.2, 0]}>
-        {slices.map((s) => (
-          <Slice
-            key={s.key}
-            startAngle={s.startAngle}
-            endAngle={s.endAngle}
-            color={s.color}
-            label={s.label}
-            value={s.value}
-            percent={s.percent}
-          />
-        ))}
+        <Suspense fallback={null}>
+          {slices.map((s) => (
+            <Slice
+              key={s.key}
+              startAngle={s.startAngle}
+              endAngle={s.endAngle}
+              color={s.color}
+              percent={s.percent}
+            />
+          ))}
+        </Suspense>
         <mesh
           rotation={[-Math.PI / 2, 0, 0]}
           position={[0, -0.02, 0]}
@@ -272,45 +252,58 @@ export function CategoryPieChart3D({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="h-[420px] w-full bg-[#f8fafc]">
-          {total <= 0 ? (
-            <div className="h-full flex items-center justify-center text-sm text-muted-foreground">
-              Nothing to chart yet.
+        <div className="flex flex-col sm:flex-row">
+          <div className="h-[300px] sm:h-[440px] flex-1 bg-[#f8fafc]">
+            {total <= 0 ? (
+              <div className="h-full flex items-center justify-center text-sm text-muted-foreground">
+                Nothing to chart yet.
+              </div>
+            ) : webglOk ? (
+              <ChartErrorBoundary fallback={<ChartFallback />}>
+                <PieScene data={sorted} />
+              </ChartErrorBoundary>
+            ) : (
+              <ChartFallback />
+            )}
+          </div>
+
+          {total > 0 && (
+            <div className="sm:w-64 shrink-0 border-t sm:border-t-0 sm:border-l border-border px-5 py-4 sm:max-h-[440px] overflow-y-auto">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-3">
+                Categories
+              </p>
+              <div className="flex flex-col gap-2.5">
+                {sorted.map((d, i) => {
+                  const pct = total > 0 ? (d.total / total) * 100 : 0;
+                  return (
+                    <div
+                      key={d.category}
+                      className="flex items-center gap-2.5 text-sm"
+                      data-testid={`legend-${d.category}`}
+                    >
+                      <span
+                        className="h-3.5 w-3.5 rounded-sm shrink-0"
+                        style={{ backgroundColor: PALETTE[i % PALETTE.length] }}
+                      />
+                      <span className="truncate text-foreground font-medium">
+                        {d.category}
+                      </span>
+                      <span className="ml-auto font-mono text-xs text-muted-foreground whitespace-nowrap">
+                        {pct.toFixed(1)}%
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="mt-4 pt-3 border-t border-border flex items-center justify-between text-sm">
+                <span className="font-medium text-foreground">Total</span>
+                <span className="font-mono text-foreground">
+                  {formatCurrency(total)}
+                </span>
+              </div>
             </div>
-          ) : webglOk ? (
-            <ChartErrorBoundary fallback={<ChartFallback />}>
-              <PieScene data={sorted} />
-            </ChartErrorBoundary>
-          ) : (
-            <ChartFallback />
           )}
         </div>
-
-        {total > 0 && (
-          <div className="px-6 py-4 border-t border-border max-h-[160px] overflow-y-auto">
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-2">
-              {sorted.map((d, i) => {
-                const pct = total > 0 ? (d.total / total) * 100 : 0;
-                return (
-                  <div
-                    key={d.category}
-                    className="flex items-center gap-2 text-sm"
-                    data-testid={`legend-${d.category}`}
-                  >
-                    <span
-                      className="h-3 w-3 rounded-sm shrink-0"
-                      style={{ backgroundColor: PALETTE[i % PALETTE.length] }}
-                    />
-                    <span className="truncate text-foreground">{d.category}</span>
-                    <span className="ml-auto font-mono text-xs text-muted-foreground whitespace-nowrap">
-                      {formatCurrency(d.total)} · {pct.toFixed(0)}%
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
       </DialogContent>
     </Dialog>
   );
