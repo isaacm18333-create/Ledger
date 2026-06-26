@@ -67,7 +67,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Receipt"
+                $ref: "#/components/schemas/ScanResult"
         "400":
           description: Bad request
           content:
@@ -211,6 +211,15 @@ components:
         - notes
         - originalFilename
         - createdAt
+    ScanResult:
+      allOf:
+        - $ref: "#/components/schemas/Receipt"
+        - type: object
+          properties:
+            possibleDuplicate:
+              oneOf:
+                - $ref: "#/components/schemas/Receipt"
+                - type: "null"
     ReceiptUpdate:
       type: object
       properties:

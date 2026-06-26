@@ -58,6 +58,8 @@ _Populate as you build — explicit user instructions worth remembering across s
 - `db.execute(sql`...`)` returns `{ rows: [] }` — always access `.rows`, NOT the result directly
 - The scan endpoint uses multipart/form-data — use raw fetch + FormData on the frontend, not the generated hook
 - Tax category list is hardcoded in both `receipts.ts` routes file and the frontend dropdown — keep them in sync
+- `artifacts/api-server/uploads/` holds user-uploaded receipt files — it is gitignored (never commit them; they're not re-served, only extracted data is stored)
+- Duplicate detection runs in POST /receipts/scan: same vendor (case-insensitive) + total + date logged within 24h → response includes `possibleDuplicate`; the new receipt is still saved, frontend prompts to remove it
 
 ## Pointers
 

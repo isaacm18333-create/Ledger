@@ -27,7 +27,8 @@ import type {
   Receipt,
   ReceiptFileUpload,
   ReceiptSummary,
-  ReceiptUpdate
+  ReceiptUpdate,
+  ScanResult
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -230,11 +231,11 @@ export const getScanReceiptUrl = () => {
 /**
  * @summary Upload and scan a receipt or invoice image/PDF
  */
-export const scanReceipt = async (receiptFileUpload: ReceiptFileUpload, options?: RequestInit): Promise<Receipt> => {
+export const scanReceipt = async (receiptFileUpload: ReceiptFileUpload, options?: RequestInit): Promise<ScanResult> => {
     const formData = new FormData();
 formData.append(`file`, receiptFileUpload.file);
 
-  return customFetch<Receipt>(getScanReceiptUrl(),
+  return customFetch<ScanResult>(getScanReceiptUrl(),
   {
     ...options,
     method: 'POST'

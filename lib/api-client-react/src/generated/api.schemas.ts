@@ -24,6 +24,10 @@ export interface Receipt {
   createdAt: string;
 }
 
+export type ScanResult = Receipt & ({
+  possibleDuplicate?: Receipt | null;
+});
+
 export interface ReceiptUpdate {
   vendor?: string;
   date?: string;

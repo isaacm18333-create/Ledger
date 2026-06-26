@@ -56,7 +56,19 @@ export const ScanReceiptResponse = zod.object({
   "notes": zod.string().nullable(),
   "originalFilename": zod.string(),
   "createdAt": zod.coerce.date()
-})
+}).and(zod.object({
+  "possibleDuplicate": zod.union([zod.object({
+  "id": zod.number(),
+  "vendor": zod.string(),
+  "date": zod.string().nullable(),
+  "total": zod.number().nullable(),
+  "currency": zod.string(),
+  "taxCategory": zod.string(),
+  "notes": zod.string().nullable(),
+  "originalFilename": zod.string(),
+  "createdAt": zod.coerce.date()
+}),zod.null()]).optional()
+}))
 
 
 /**

@@ -3,7 +3,7 @@ import multer from "multer";
 import path from "path";
 import fs from "fs";
 import { db, receiptsTable } from "@workspace/db";
-import { eq, desc, sql } from "drizzle-orm";
+import { eq, desc, sql, and } from "drizzle-orm";
 import { openai } from "@workspace/integrations-openai-ai-server";
 import {
   ListReceiptsQueryParams,
@@ -154,6 +154,28 @@ router.post("/receipts/scan", upload.single("file"), async (req, res): Promise<v
   try {
     const extracted = await extractReceiptData(filePath, req.file.mimetype);
 
+    // Duplicate detection: flag if a receipt with the same vendor, total, and
+    // date was already logged within the last 24 hours.
+    let possibleDuplicate = null;
+    if (extracted.total !== null && extracted.date !== null) {
+      const matches = await db
+        .select()
+        .from(receiptsTable)
+        .where(
+          and(
+            sql`lower(${receiptsTable.vendor}) = lower(${extracted.vendor})`,
+            eq(receiptsTable.total, extracted.total),
+            eq(receiptsTable.date, extracted.date),
+            sql`${receiptsTable.createdAt} >= now() - interval '24 hours'`
+          )
+        )
+        .orderBy(desc(receiptsTable.createdAt))
+        .limit(1);
+      if (matches.length > 0) {
+        possibleDuplicate = matches[0];
+      }
+    }
+
     const [receipt] = await db
       .insert(receiptsTable)
       .values({
@@ -167,7 +189,7 @@ router.post("/receipts/scan", upload.single("file"), async (req, res): Promise<v
       })
       .returning();
 
-    res.status(201).json(receipt);
+    res.status(201).json({ ...receipt, possibleDuplicate });
   } catch (err) {
     req.log.error({ err }, "Failed to scan receipt");
     // Clean up uploaded file on error
