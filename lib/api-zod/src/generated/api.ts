@@ -111,7 +111,8 @@ export const ScanReceiptResponse = zod.object({
  */
 export const GetScanUsageResponse = zod.object({
   "used": zod.number(),
-  "limit": zod.number()
+  "limit": zod.number(),
+  "subscribed": zod.boolean()
 })
 
 
@@ -200,5 +201,29 @@ export const DeleteReceiptParams = zod.object({
 })
 
 export const DeleteReceiptResponse = zod.void()
+
+
+/**
+ * @summary Get the signed-in user's subscription status
+ */
+export const GetSubscriptionStatusResponse = zod.object({
+  "subscribed": zod.boolean()
+})
+
+
+/**
+ * @summary Start a Stripe Checkout session for the unlimited subscription
+ */
+export const CreateCheckoutSessionResponse = zod.object({
+  "url": zod.string().nullable()
+})
+
+
+/**
+ * @summary Open the Stripe billing portal to manage the subscription
+ */
+export const CreatePortalSessionResponse = zod.object({
+  "url": zod.string().nullable()
+})
 
 

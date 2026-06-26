@@ -205,6 +205,48 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+  /stripe/subscription:
+    get:
+      operationId: getSubscriptionStatus
+      tags: [stripe]
+      summary: Get the signed-in user's subscription status
+      responses:
+        "200":
+          description: Subscription status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubscriptionStatus"
+  /stripe/checkout:
+    post:
+      operationId: createCheckoutSession
+      tags: [stripe]
+      summary: Start a Stripe Checkout session for the unlimited subscription
+      responses:
+        "200":
+          description: Checkout session created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CheckoutSession"
+        "503":
+          description: Subscription plan not available
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /stripe/portal:
+    post:
+      operationId: createPortalSession
+      tags: [stripe]
+      summary: Open the Stripe billing portal to manage the subscription
+      responses:
+        "200":
+          description: Billing portal session created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CheckoutSession"
 components:
   schemas:
     HealthStatus:
@@ -326,9 +368,27 @@ components:
           type: integer
         limit:
           type: integer
+        subscribed:
+          type: boolean
       required:
         - used
         - limit
+        - subscribed
+    SubscriptionStatus:
+      type: object
+      properties:
+        subscribed:
+          type: boolean
+      required:
+        - subscribed
+    CheckoutSession:
+      type: object
+      properties:
+        url:
+          type: string
+          nullable: true
+      required:
+        - url
     ReceiptSummary:
       type: object
       properties:

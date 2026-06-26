@@ -1,16 +1,53 @@
+import { useEffect } from "react";
 import { Download, LogOut } from "lucide-react";
 import { useClerk, useUser } from "@clerk/react";
+import { useQueryClient } from "@tanstack/react-query";
+import { getGetScanUsageQueryKey } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
 import { UploadArea } from "@/components/UploadArea";
 import { UsageIndicator } from "@/components/UsageIndicator";
 import { ReceiptsSummary } from "@/components/ReceiptsSummary";
 import { ReceiptsTable } from "@/components/ReceiptsTable";
+import { useToast } from "@/hooks/use-toast";
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 export default function Home() {
   const { user } = useUser();
   const { signOut } = useClerk();
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+
+  // Surface the result of a Stripe Checkout redirect (?checkout=success|cancel).
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const checkout = params.get("checkout");
+    if (!checkout) return;
+
+    if (checkout === "success") {
+      toast({
+        title: "Welcome to Ledger Unlimited!",
+        description: "Your subscription is active — scan as much as you like.",
+      });
+      // Subscription status is updated via webhook; refresh the meter shortly.
+      queryClient.invalidateQueries({ queryKey: getGetScanUsageQueryKey() });
+      setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: getGetScanUsageQueryKey() });
+      }, 2000);
+    } else if (checkout === "cancel") {
+      toast({
+        title: "Checkout canceled",
+        description: "No charge was made. You can upgrade anytime.",
+      });
+    }
+
+    params.delete("checkout");
+    const newUrl =
+      window.location.pathname +
+      (params.toString() ? `?${params}` : "") +
+      window.location.hash;
+    window.history.replaceState({}, "", newUrl);
+  }, [toast, queryClient]);
 
   const handleDownloadCSV = () => {
     window.location.href = "/api/receipts/export";

@@ -15,6 +15,7 @@ import {
   GetReceiptsSummaryQueryParams,
 } from "@workspace/api-zod";
 import { requireAuth, type AuthedRequest } from "../middlewares/requireAuth";
+import { isSubscribed } from "../lib/subscription";
 
 const router: IRouter = Router();
 
@@ -26,6 +27,20 @@ const FREE_MONTHLY_SCAN_LIMIT = 10;
 // Current billing period as YYYY-MM in UTC (deterministic across timezones).
 function currentPeriod(): string {
   return new Date().toISOString().slice(0, 7);
+}
+
+// Read the user's scan count for the current month (0 if none).
+async function getScanUsage(userId: string): Promise<number> {
+  const [row] = await db
+    .select()
+    .from(scanUsageTable)
+    .where(
+      and(
+        eq(scanUsageTable.userId, userId),
+        eq(scanUsageTable.period, currentPeriod()),
+      ),
+    );
+  return row?.count ?? 0;
 }
 
 // Increment the user's scan counter for the current month (upsert).
@@ -235,6 +250,29 @@ router.post("/receipts/scan", upload.single("file"), async (req, res): Promise<v
   const userId = (req as AuthedRequest).userId!;
   const filePath = req.file.path;
 
+  // Enforce the freemium quota before spending an AI call. Subscribers are
+  // unlimited; free users are blocked once they hit the monthly limit.
+  try {
+    const subscribed = await isSubscribed(userId);
+    if (!subscribed) {
+      const used = await getScanUsage(userId);
+      if (used >= FREE_MONTHLY_SCAN_LIMIT) {
+        try {
+          fs.unlinkSync(filePath);
+        } catch {}
+        res.status(402).json({
+          error: "scan_limit_reached",
+          code: "SCAN_LIMIT_REACHED",
+          used,
+          limit: FREE_MONTHLY_SCAN_LIMIT,
+        });
+        return;
+      }
+    }
+  } catch (err) {
+    req.log.error({ err }, "Failed to check scan quota");
+  }
+
   try {
     const extracted = await extractReceiptData(filePath, req.file.mimetype);
 
@@ -336,16 +374,11 @@ router.get("/receipts", async (req, res): Promise<void> => {
 // GET /receipts/usage — current month scan usage for the freemium meter
 router.get("/receipts/usage", async (req, res): Promise<void> => {
   const userId = (req as AuthedRequest).userId!;
-  const [row] = await db
-    .select()
-    .from(scanUsageTable)
-    .where(
-      and(
-        eq(scanUsageTable.userId, userId),
-        eq(scanUsageTable.period, currentPeriod())
-      )
-    );
-  res.json({ used: row?.count ?? 0, limit: FREE_MONTHLY_SCAN_LIMIT });
+  const [used, subscribed] = await Promise.all([
+    getScanUsage(userId),
+    isSubscribed(userId),
+  ]);
+  res.json({ used, limit: FREE_MONTHLY_SCAN_LIMIT, subscribed });
 });
 
 // GET /receipts/export

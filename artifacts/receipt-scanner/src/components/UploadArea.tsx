@@ -11,12 +11,14 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { ReceiptReviewDialog, type ReviewDraft } from "./ReceiptReviewDialog";
+import { UpgradeDialog } from "./UpgradeDialog";
 
 export function UploadArea() {
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [scan, setScan] = useState<ScanResult | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const createReceipt = useCreateReceipt();
@@ -36,6 +38,12 @@ export function UploadArea() {
         method: "POST",
         body: formData,
       });
+
+      // Quota exhausted on the free plan — prompt the user to subscribe.
+      if (res.status === 402) {
+        setUpgradeOpen(true);
+        return;
+      }
 
       if (!res.ok) {
         throw new Error("Failed to scan receipt");
@@ -165,6 +173,12 @@ export function UploadArea() {
         }}
         onConfirm={handleConfirm}
         isSaving={createReceipt.isPending}
+      />
+
+      <UpgradeDialog
+        open={upgradeOpen}
+        onOpenChange={setUpgradeOpen}
+        reason="limit"
       />
     </>
   );

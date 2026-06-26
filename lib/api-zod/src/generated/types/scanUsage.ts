@@ -9,4 +9,5 @@
 export interface ScanUsage {
   used: number;
   limit: number;
+  subscribed: boolean;
 }

@@ -8,6 +8,7 @@
 
 export * from './apiError';
 export * from './categoryTotal';
+export * from './checkoutSession';
 export * from './getReceiptsSummaryParams';
 export * from './healthStatus';
 export * from './listReceiptsParams';
@@ -20,4 +21,5 @@ export * from './receiptSummary';
 export * from './receiptUpdate';
 export * from './scanResult';
 export * from './scanUsage';
+export * from './subscriptionStatus';
 export * from './vendorTotal';

@@ -67,6 +67,15 @@ export interface ReceiptUpdate {
 export interface ScanUsage {
   used: number;
   limit: number;
+  subscribed: boolean;
+}
+
+export interface SubscriptionStatus {
+  subscribed: boolean;
+}
+
+export interface CheckoutSession {
+  url: string | null;
 }
 
 export interface CategoryTotal {
