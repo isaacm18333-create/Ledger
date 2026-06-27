@@ -454,10 +454,12 @@ router.get("/receipts/summary", async (req, res): Promise<void> => {
   );
   const byCategory = byCategoryRes.rows as { category: string; total: number; count: number }[];
 
+  // Monthly spend across ALL time (intentionally ignores the year filter) so
+  // the spend-over-time line chart shows the full history.
   const byMonthRes = await db.execute(
     sql`SELECT TO_CHAR(created_at, 'YYYY-MM') as month, COALESCE(SUM(total), 0)::float as total, COUNT(*)::int as count
         FROM receipts
-        ${yearFilter}
+        WHERE user_id = ${userId}
         GROUP BY month ORDER BY month DESC`
   );
   const byMonth = byMonthRes.rows as { month: string; total: number; count: number }[];
