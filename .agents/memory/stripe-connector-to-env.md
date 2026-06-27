@@ -54,5 +54,13 @@ the env you restart gets its row rebuilt; **production must be re-published** to
 webhook secret and run a clean backfill. Prefer deleting by `WHERE livemode=false` over
 TRUNCATE CASCADE to avoid nuking the webhook table.
 
-**Shared DB:** dev and the deployed app use the same DATABASE_URL, so cleaning from the dev
-shell also fixes prod's checkout data immediately; only prod's webhook secret needs the redeploy.
+**Separate DBs (verified):** the deployed app has its OWN database, distinct from dev. Cleaning
+the dev DB does NOT touch prod. Prod's `stripe.*` tables can still hold stale test-mode rows
+(livemode=false) from the old managed connector even after dev is clean. Confirm with a prod
+read-only query (`executeSql` environment:"production") before assuming prod is fixed.
+
+**Permanent guard:** `getSubscriptionPriceId()` filters `pr.livemode=true AND p.livemode=true`.
+Without it, when a test-mode and a live price share the same unit_amount the `ORDER BY unit_amount`
+tie can return the test price → live key rejects checkout with "No such price". The filter makes
+the query ignore leftover test rows in any environment, so the prod DB never needs manual cleanup
+for this — just re-publish so prod runs the filtered code.

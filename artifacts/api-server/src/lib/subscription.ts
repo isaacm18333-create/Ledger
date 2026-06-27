@@ -85,6 +85,8 @@ export async function getSubscriptionPriceId(): Promise<string | null> {
         WHERE pr.active = true
           AND p.active = true
           AND pr.type = 'recurring'
+          AND pr.livemode = true
+          AND p.livemode = true
           AND p.name = ${PLAN_PRODUCT_NAME}
         ORDER BY pr.unit_amount ASC
         LIMIT 1`,
