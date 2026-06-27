@@ -1,13 +1,19 @@
 import { useState } from "react";
-import { Sparkles, Infinity as InfinityIcon } from "lucide-react";
-import { useGetScanUsage } from "@workspace/api-client-react";
+import { Sparkles, Crown, Loader2, Settings } from "lucide-react";
+import {
+  useGetScanUsage,
+  useCreatePortalSession,
+} from "@workspace/api-client-react";
 import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/hooks/use-toast";
 import { UpgradeDialog } from "./UpgradeDialog";
 
 export function UsageIndicator() {
   const { data } = useGetScanUsage();
+  const { toast } = useToast();
   const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const portal = useCreatePortalSession();
 
   const used = data?.used ?? 0;
   const limit = data?.limit ?? 10;
@@ -15,15 +21,55 @@ export function UsageIndicator() {
   const capped = Math.min(used, limit);
   const percent = limit > 0 ? (capped / limit) * 100 : 0;
 
+  const handleManage = () => {
+    portal.mutate(undefined, {
+      onSuccess: (session) => {
+        if (session.url) {
+          window.location.href = session.url;
+        } else {
+          toast({
+            title: "Could not open subscription settings",
+            description: "Please try again in a moment.",
+            variant: "destructive",
+          });
+        }
+      },
+      onError: () => {
+        toast({
+          title: "Could not open subscription settings",
+          description: "Please try again in a moment.",
+          variant: "destructive",
+        });
+      },
+    });
+  };
+
   if (subscribed) {
     return (
       <div
-        className="mt-3 flex items-center gap-2 text-xs"
+        className="mt-3 flex items-center justify-between gap-2"
         data-testid="usage-indicator"
       >
-        <InfinityIcon className="h-4 w-4 text-primary" />
-        <span className="font-medium text-foreground">Ledger Unlimited</span>
-        <span className="text-muted-foreground">— unlimited scans</span>
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Crown className="h-3.5 w-3.5 text-primary" />
+          <span className="font-medium text-foreground">Pro Account</span>
+          <span>— unlimited scans</span>
+        </p>
+        <Button
+          variant="link"
+          size="sm"
+          className="h-auto p-0 text-xs text-primary"
+          onClick={handleManage}
+          disabled={portal.isPending}
+          data-testid="button-manage-subscription"
+        >
+          {portal.isPending ? (
+            <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+          ) : (
+            <Settings className="mr-1 h-3 w-3" />
+          )}
+          Manage Subscription
+        </Button>
       </div>
     );
   }
