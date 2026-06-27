@@ -119,6 +119,19 @@ const CATEGORY_GUIDANCE: Record<string, string> = {
   "Uncategorized": "only when the receipt is unreadable or there is no usable purchase info",
 };
 
+// Normalize vendor text so visually-identical names collapse to one entry.
+// The AI (and pasted text) can emit "smart" curly quotes/apostrophes and stray
+// whitespace, which otherwise split one vendor into several in grouped views,
+// duplicate detection, and exports. Returns "" for empty/missing input.
+function normalizeVendor(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  return raw
+    .replace(/[\u2018\u2019\u201B\u2032]/g, "'")
+    .replace(/[\u201C\u201D\u201F\u2033]/g, '"')
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 async function extractReceiptData(filePath: string, mimeType: string): Promise<{
   vendor: string;
   date: string | null;
@@ -204,7 +217,7 @@ Do not include any explanation, markdown, or text outside the JSON.`;
 
   const parsed = JSON.parse(jsonMatch[0]);
   return {
-    vendor: parsed.vendor || "Unknown Vendor",
+    vendor: normalizeVendor(parsed.vendor) || "Unknown Vendor",
     date: parsed.date || null,
     total: typeof parsed.total === "number" ? parsed.total : null,
     currency: parsed.currency || "USD",
@@ -329,7 +342,7 @@ router.post("/receipts", async (req, res): Promise<void> => {
   }
 
   const userId = (req as AuthedRequest).userId!;
-  const vendor = body.data.vendor;
+  const vendor = normalizeVendor(body.data.vendor) || "Unknown Vendor";
   const date = body.data.date ?? null;
   const total = body.data.total ?? null;
 
@@ -531,7 +544,7 @@ router.patch("/receipts/:id", async (req, res): Promise<void> => {
   }
 
   const updateData: Record<string, unknown> = {};
-  if (body.data.vendor !== undefined) updateData.vendor = body.data.vendor;
+  if (body.data.vendor !== undefined) updateData.vendor = normalizeVendor(body.data.vendor) || "Unknown Vendor";
   if (body.data.date !== undefined) updateData.date = body.data.date;
   if (body.data.total !== undefined) updateData.total = body.data.total;
   if (body.data.currency !== undefined) updateData.currency = body.data.currency;

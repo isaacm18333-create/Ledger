@@ -94,7 +94,7 @@ export function ReceiptsDailyChart({
           <DialogTitle className="text-lg">Receipts Scanned per Day</DialogTitle>
           <DialogDescription>
             {points.length > 0
-              ? `${totalScans} receipt${totalScans === 1 ? "" : "s"} across ${points.length} day${points.length === 1 ? "" : "s"} (all time).`
+              ? `${totalScans} receipt${totalScans === 1 ? "" : "s"} scanned`
               : "No receipts yet — scan some to see your daily activity."}
           </DialogDescription>
         </DialogHeader>

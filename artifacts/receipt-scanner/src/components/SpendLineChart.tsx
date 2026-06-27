@@ -98,7 +98,7 @@ export function SpendLineChart({
           <DialogTitle className="text-lg">Spending Over Time</DialogTitle>
           <DialogDescription>
             {points.length > 0
-              ? `${formatCurrency(total)} total across ${points.length} month${points.length === 1 ? "" : "s"}.`
+              ? `${formatCurrency(total)} total`
               : "No spending data yet — scan some receipts to see your spending trend."}
           </DialogDescription>
         </DialogHeader>
