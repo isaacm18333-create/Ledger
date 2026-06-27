@@ -51,7 +51,7 @@ A freelancer tax tool: upload a photo or PDF of a receipt/invoice, AI extracts t
 
 ## Billing (Stripe)
 
-- Stripe subscriptions via `stripe` + `stripe-replit-sync` (Replit-managed connector — no manual keys)
+- Stripe subscriptions via `stripe` + `stripe-replit-sync`; authenticated with the `STRIPE_SECRET_KEY` env secret (NOT the Replit-managed connector — migrated off it so the Publish button works). Optional `STRIPE_WEBHOOK_SECRET`; if unset, `stripe-replit-sync` creates & manages a webhook + signing secret automatically
 - `stripe` schema is auto-created & synced by stripe-replit-sync — read from it only, NEVER write
 - Local `users` table (`lib/db/src/schema/users.ts`): Clerk userId → email + stripeCustomerId
 - Enforcement: POST /receipts/scan checks `isSubscribed` + scan count; free users at the limit get HTTP 402 `{code:"SCAN_LIMIT_REACHED"}`; quota-check failures fail CLOSED with 503

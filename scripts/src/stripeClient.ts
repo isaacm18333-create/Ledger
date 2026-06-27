@@ -2,58 +2,25 @@ import Stripe from "stripe";
 import { StripeSync } from "stripe-replit-sync";
 
 /**
- * Fetches Stripe credentials from the Replit connection API.
- * Not cached -- tokens can rotate, so fetch fresh each time.
+ * Reads Stripe credentials from environment secrets.
+ * STRIPE_SECRET_KEY is required; STRIPE_WEBHOOK_SECRET is optional because the
+ * managed webhook created by stripe-replit-sync supplies its own signing secret.
  */
 async function getStripeCredentials(): Promise<{
   secretKey: string;
   webhookSecret?: string;
 }> {
-  const hostname = process.env.REPLIT_CONNECTORS_HOSTNAME;
-  const xReplitToken = process.env.REPL_IDENTITY
-    ? "repl " + process.env.REPL_IDENTITY
-    : process.env.WEB_REPL_RENEWAL
-      ? "depl " + process.env.WEB_REPL_RENEWAL
-      : null;
+  const secretKey = process.env.STRIPE_SECRET_KEY;
 
-  if (!hostname || !xReplitToken) {
+  if (!secretKey) {
     throw new Error(
-      "Missing Replit environment variables. " +
-        "Ensure the Stripe integration is connected via the Integrations tab.",
-    );
-  }
-
-  const resp = await fetch(
-    `https://${hostname}/api/v2/connection?include_secrets=true&connector_names=stripe`,
-    {
-      headers: { Accept: "application/json", X_REPLIT_TOKEN: xReplitToken },
-      signal: AbortSignal.timeout(10_000),
-    },
-  );
-
-  if (!resp.ok) {
-    throw new Error(
-      `Failed to fetch Stripe credentials: ${resp.status} ${resp.statusText}`,
-    );
-  }
-
-  const data = (await resp.json()) as {
-    items?: Array<{
-      settings?: { secret?: string; webhook_secret?: string };
-    }>;
-  };
-  const settings = data.items?.[0]?.settings;
-
-  if (!settings?.secret) {
-    throw new Error(
-      "Stripe integration not connected or missing secret key. " +
-        "Connect Stripe via the Integrations tab first.",
+      "STRIPE_SECRET_KEY is not set. Add it in the Secrets pane to enable Stripe.",
     );
   }
 
   return {
-    secretKey: settings.secret,
-    webhookSecret: settings.webhook_secret,
+    secretKey,
+    webhookSecret: process.env.STRIPE_WEBHOOK_SECRET,
   };
 }
 
