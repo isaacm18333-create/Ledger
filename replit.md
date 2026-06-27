@@ -70,6 +70,7 @@ _Populate as you build — explicit user instructions worth remembering across s
 - The scan endpoint uses multipart/form-data — use raw fetch + FormData on the frontend, not the generated hook
 - Tax category list is hardcoded in both `receipts.ts` routes file and the frontend dropdown — keep them in sync
 - `artifacts/api-server/uploads/` holds user-uploaded receipt files — it is gitignored (never commit them; they're not re-served, only extracted data is stored)
+- Stripe key is LIVE mode; all `stripe.*` synced rows must be `livemode=true`. If checkout fails with "No such price"/"No such customer", the DB has stale test-mode data from the old managed connector — re-run `seed-products`, delete `stripe.*` rows `WHERE livemode=false`, null `users.stripe_customer_id`, then restart. Do NOT `TRUNCATE ... CASCADE` the stripe tables (it wipes `stripe._managed_webhooks` / the webhook secret); after any webhook-table loss, production must be re-published to regenerate its per-domain webhook secret
 - Duplicate detection runs in POST /receipts/scan: same vendor (case-insensitive) + total + date logged within 24h → response includes `possibleDuplicate`; the new receipt is still saved, frontend prompts to remove it
 
 ## Pointers

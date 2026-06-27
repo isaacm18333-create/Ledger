@@ -30,3 +30,29 @@ managed-integration registration that disables Publish.
 
 **Caveat:** secrets are global (not env-scoped), so a single STRIPE_SECRET_KEY is used by
 both dev and prod. A live key means dev hits live Stripe.
+
+## Switching keys = test↔live data mismatch (critical)
+
+The Replit-managed Stripe connector typically provisions **test-mode** data. A
+user-supplied `STRIPE_SECRET_KEY` is often a **live** key. After the swap, all the
+`stripe.*` rows synced into the DB are `livemode=false` and the live key rejects them:
+checkout → `No such price`, backfill → `No such customer`. Symptom: "subscription not
+available" in the published app.
+
+Fix:
+1. Re-run the product seed with the live key (creates the product/price in the live account).
+2. Purge stale `stripe.*` synced rows AND null out `users.stripe_customer_id` (the stored
+   customer ids are test-mode and invalid under the live key).
+3. Restart the server → `findOrCreateManagedWebhook` + full `syncBackfill` repopulate clean
+   live data. Verify `stripe.products`/`stripe.prices` are `livemode=true`.
+
+**CASCADE gotcha:** `TRUNCATE ... CASCADE` on the `stripe.*` data tables also wipes
+`stripe._managed_webhooks` (FK chain), destroying the webhook signing secret. That's
+recoverable — a server restart recreates the managed webhook + secret — BUT each running
+environment (dev AND the deployed prod) has its OWN webhook row keyed by its domain. Only
+the env you restart gets its row rebuilt; **production must be re-published** to recreate its
+webhook secret and run a clean backfill. Prefer deleting by `WHERE livemode=false` over
+TRUNCATE CASCADE to avoid nuking the webhook table.
+
+**Shared DB:** dev and the deployed app use the same DATABASE_URL, so cleaning from the dev
+shell also fixes prod's checkout data immediately; only prod's webhook secret needs the redeploy.
