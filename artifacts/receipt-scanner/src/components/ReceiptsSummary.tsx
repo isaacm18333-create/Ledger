@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { useGetReceiptsSummary } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { FileText, DollarSign, PieChart, TrendingUp, Maximize2 } from "lucide-react";
+import { FileText, DollarSign, PieChart, TrendingUp, Maximize2, LineChart } from "lucide-react";
 import { CategoryPieChart3D } from "@/components/CategoryPieChart3D";
+import { SpendLineChart } from "@/components/SpendLineChart";
 
 export function ReceiptsSummary() {
   const { data: summary, isLoading } = useGetReceiptsSummary();
   const [pieOpen, setPieOpen] = useState(false);
+  const [lineOpen, setLineOpen] = useState(false);
 
   if (isLoading || !summary) {
     return (
@@ -36,7 +38,19 @@ export function ReceiptsSummary() {
   return (
     <>
     <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8" data-testid="receipts-summary">
-      <Card className="shadow-sm border-border bg-card">
+      <Card
+        role="button"
+        tabIndex={0}
+        onClick={() => setLineOpen(true)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            setLineOpen(true);
+          }
+        }}
+        className="group shadow-sm border-border bg-card cursor-pointer transition-all hover:shadow-md hover:border-primary/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+        data-testid="card-total-spend"
+      >
         <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
           <CardTitle className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Total Spend</CardTitle>
           <DollarSign className="h-4 w-4" style={{ color: '#228B22' }} />
@@ -44,6 +58,12 @@ export function ReceiptsSummary() {
         <CardContent>
           <div className="text-3xl font-bold font-mono tracking-tight text-foreground" data-testid="text-total-spend">
             {formatCurrency(summary.totalSpend)}
+          </div>
+          <div className="flex items-center justify-end mt-1">
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary opacity-0 group-hover:opacity-100 transition-opacity">
+              <LineChart className="h-3 w-3" />
+              View trend
+            </span>
           </div>
         </CardContent>
       </Card>
@@ -119,6 +139,12 @@ export function ReceiptsSummary() {
         open={pieOpen}
         onOpenChange={setPieOpen}
         data={summary.byCategory}
+      />
+
+      <SpendLineChart
+        open={lineOpen}
+        onOpenChange={setLineOpen}
+        data={summary.byMonth}
       />
     </>
   );
