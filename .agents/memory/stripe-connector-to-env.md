@@ -64,3 +64,12 @@ Without it, when a test-mode and a live price share the same unit_amount the `OR
 tie can return the test price → live key rejects checkout with "No such price". The filter makes
 the query ignore leftover test rows in any environment, so the prod DB never needs manual cleanup
 for this — just re-publish so prod runs the filtered code.
+
+**Drizzle `= ANY(jsArray)` bug (subscription check):** In a raw `db.execute(sql\`...\`)`,
+embedding a JS array as `status = ANY(${arr})` makes Drizzle render a parenthesized tuple
+`ANY(($2,$3,$4))`, which Postgres rejects: "op ANY/ALL (array) requires array on right side".
+Use `status IN (${sql.join(arr.map((s) => sql\`${s}\`), sql\`, \`)})` instead. This stayed hidden
+in dev because `isSubscribed` returns early when the user has no `stripeCustomerId`; it only fires
+once a real (paid) customer id exists — i.e. straight after a successful production checkout. Symptom:
+`/receipts/usage` 500s (bar never flips to Pro) and the scan quota check fails CLOSED with 503
+("Scan Failed") for the freshly-subscribed user.

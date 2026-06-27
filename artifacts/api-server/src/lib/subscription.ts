@@ -25,7 +25,10 @@ export async function isSubscribed(userId: string): Promise<boolean> {
   const result = await db.execute(
     sql`SELECT 1 FROM stripe.subscriptions
         WHERE customer = ${user.stripeCustomerId}
-          AND status = ANY(${ACTIVE_STATUSES})
+          AND status IN (${sql.join(
+            ACTIVE_STATUSES.map((s) => sql`${s}`),
+            sql`, `,
+          )})
         LIMIT 1`,
   );
   return result.rows.length > 0;
