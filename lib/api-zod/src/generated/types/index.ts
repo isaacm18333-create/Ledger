@@ -9,6 +9,7 @@
 export * from './apiError';
 export * from './categoryTotal';
 export * from './checkoutSession';
+export * from './dayCount';
 export * from './getReceiptsSummaryParams';
 export * from './healthStatus';
 export * from './listReceiptsParams';

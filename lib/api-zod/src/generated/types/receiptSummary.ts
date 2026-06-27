@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { CategoryTotal } from './categoryTotal';
+import type { DayCount } from './dayCount';
 import type { MonthTotal } from './monthTotal';
 import type { VendorTotal } from './vendorTotal';
 
@@ -14,5 +15,6 @@ export interface ReceiptSummary {
   receiptCount: number;
   byCategory: CategoryTotal[];
   byMonth: MonthTotal[];
+  byDay: DayCount[];
   topVendors: VendorTotal[];
 }

@@ -90,6 +90,11 @@ export interface MonthTotal {
   count: number;
 }
 
+export interface DayCount {
+  day: string;
+  count: number;
+}
+
 export interface VendorTotal {
   vendor: string;
   total: number;
@@ -101,6 +106,7 @@ export interface ReceiptSummary {
   receiptCount: number;
   byCategory: CategoryTotal[];
   byMonth: MonthTotal[];
+  byDay: DayCount[];
   topVendors: VendorTotal[];
 }
 

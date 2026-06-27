@@ -462,6 +462,16 @@ router.get("/receipts/summary", async (req, res): Promise<void> => {
   );
   const byMonth = byMonthRes.rows as { month: string; total: number; count: number }[];
 
+  // Daily scan counts across ALL time (intentionally ignores the year filter)
+  // so the bar chart shows the full history of scanning activity.
+  const byDayRes = await db.execute(
+    sql`SELECT TO_CHAR(created_at, 'YYYY-MM-DD') as day, COUNT(*)::int as count
+        FROM receipts
+        WHERE user_id = ${userId}
+        GROUP BY day ORDER BY day ASC`
+  );
+  const byDay = byDayRes.rows as { day: string; count: number }[];
+
   const topVendorsRes = await db.execute(
     sql`SELECT vendor, COALESCE(SUM(total), 0)::float as total, COUNT(*)::int as count
         FROM receipts
@@ -475,6 +485,7 @@ router.get("/receipts/summary", async (req, res): Promise<void> => {
     receiptCount: totalsResult?.receipt_count ?? 0,
     byCategory: Array.isArray(byCategory) ? byCategory : [],
     byMonth: Array.isArray(byMonth) ? byMonth : [],
+    byDay: Array.isArray(byDay) ? byDay : [],
     topVendors: Array.isArray(topVendors) ? topVendors : [],
   });
 });

@@ -136,6 +136,10 @@ export const GetReceiptsSummaryResponse = zod.object({
   "total": zod.number(),
   "count": zod.number()
 })),
+  "byDay": zod.array(zod.object({
+  "day": zod.string(),
+  "count": zod.number()
+})),
   "topVendors": zod.array(zod.object({
   "vendor": zod.string(),
   "total": zod.number(),

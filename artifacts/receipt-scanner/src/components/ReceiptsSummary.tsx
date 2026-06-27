@@ -1,14 +1,16 @@
 import { useState } from "react";
 import { useGetReceiptsSummary } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { FileText, DollarSign, PieChart, TrendingUp, Maximize2, LineChart } from "lucide-react";
-import { CategoryPieChart3D } from "@/components/CategoryPieChart3D";
+import { FileText, DollarSign, PieChart, TrendingUp, Maximize2, LineChart, BarChart3 } from "lucide-react";
+import { CategoryDonutChart } from "@/components/CategoryDonutChart";
 import { SpendLineChart } from "@/components/SpendLineChart";
+import { ReceiptsDailyChart } from "@/components/ReceiptsDailyChart";
 
 export function ReceiptsSummary() {
   const { data: summary, isLoading } = useGetReceiptsSummary();
   const [pieOpen, setPieOpen] = useState(false);
   const [lineOpen, setLineOpen] = useState(false);
+  const [dailyOpen, setDailyOpen] = useState(false);
 
   if (isLoading || !summary) {
     return (
@@ -68,7 +70,19 @@ export function ReceiptsSummary() {
         </CardContent>
       </Card>
       
-      <Card className="shadow-sm border-border bg-card">
+      <Card
+        role="button"
+        tabIndex={0}
+        onClick={() => setDailyOpen(true)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            setDailyOpen(true);
+          }
+        }}
+        className="group shadow-sm border-border bg-card cursor-pointer transition-all hover:shadow-md hover:border-primary/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+        data-testid="card-receipt-count"
+      >
         <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
           <CardTitle className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Receipts</CardTitle>
           <FileText className="h-4 w-4" style={{ color: '#001F5B' }} />
@@ -76,6 +90,12 @@ export function ReceiptsSummary() {
         <CardContent>
           <div className="text-3xl font-bold font-mono tracking-tight text-foreground" data-testid="text-receipt-count">
             {summary.receiptCount}
+          </div>
+          <div className="flex items-center justify-end mt-1">
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary opacity-0 group-hover:opacity-100 transition-opacity">
+              <BarChart3 className="h-3 w-3" />
+              View daily
+            </span>
           </div>
         </CardContent>
       </Card>
@@ -111,7 +131,7 @@ export function ReceiptsSummary() {
             )}
             <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary opacity-0 group-hover:opacity-100 transition-opacity">
               <Maximize2 className="h-3 w-3" />
-              View 3D chart
+              View chart
             </span>
           </div>
         </CardContent>
@@ -135,7 +155,7 @@ export function ReceiptsSummary() {
       </Card>
     </div>
 
-      <CategoryPieChart3D
+      <CategoryDonutChart
         open={pieOpen}
         onOpenChange={setPieOpen}
         data={summary.byCategory}
@@ -145,6 +165,12 @@ export function ReceiptsSummary() {
         open={lineOpen}
         onOpenChange={setLineOpen}
         data={summary.byMonth}
+      />
+
+      <ReceiptsDailyChart
+        open={dailyOpen}
+        onOpenChange={setDailyOpen}
+        data={summary.byDay}
       />
     </>
   );

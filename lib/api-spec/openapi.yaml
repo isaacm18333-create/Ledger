@@ -404,6 +404,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/MonthTotal"
+        byDay:
+          type: array
+          items:
+            $ref: "#/components/schemas/DayCount"
         topVendors:
           type: array
           items:
@@ -413,6 +417,7 @@ components:
         - receiptCount
         - byCategory
         - byMonth
+        - byDay
         - topVendors
     CategoryTotal:
       type: object
@@ -439,6 +444,16 @@ components:
       required:
         - month
         - total
+        - count
+    DayCount:
+      type: object
+      properties:
+        day:
+          type: string
+        count:
+          type: integer
+      required:
+        - day
         - count
     VendorTotal:
       type: object
