@@ -1,0 +1,8 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "rZ9XIbB2DBBDVeK1s69n8"
+uri = "file://ledger-source.zip"
+type = "unspecified"
+title = "Ledger — Full Source Code"
